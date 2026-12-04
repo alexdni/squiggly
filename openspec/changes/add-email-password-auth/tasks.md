@@ -12,3 +12,4 @@
 - [x] 2.1a Point the Confirm signup and Reset password email templates at `/auth/confirm`
 - [x] 2.2 Configure a custom SMTP sender in Supabase
 - [x] 2.3 End-to-end check with a real inbox: sign up, confirm, sign in, reset (done on the dev preview, 2026-12-04)
+- [ ] 2.4 Once `/auth/confirm` is on production, change the email links from `{{ .RedirectTo }}` to `{{ .SiteURL }}/auth/confirm` and trim the redirect allow-list to the origins in use (no broad wildcards, no localhost)
