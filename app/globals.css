@@ -95,6 +95,8 @@
   --viz-neutral: #8b8fa3;
   --viz-bar: #773dff;
   --viz-axis: #c9c4dc;
+  --viz-text: #5b5670;
+  --viz-surface: #ffffff;
 }
 .dark {
   --viz-warning: #fbb315;
@@ -102,6 +104,8 @@
   --viz-neutral: #aaa3c2;
   --viz-bar: #9887ef;
   --viz-axis: #4a3b78;
+  --viz-text: #bdb6d3;
+  --viz-surface: #171028;
 }
 
 /* While the analysis page is being exported, scroll boxes show all their rows */

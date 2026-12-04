@@ -58,7 +58,12 @@ export interface QualityStats {
   assessed: number;
   /** median rejection rate of those files, percent; null when none */
   median: number | null;
+  /** files per step of REJECTION_STEP percent, from 0 to 100, for the distribution curve */
+  histogram: number[];
 }
+
+/** Width, in percent of the recording rejected, of one step of the distribution curve. */
+export const REJECTION_STEP = 5;
 
 /** Months the uploads chart covers, ending with the current one. */
 export const UPLOAD_MONTHS = 12;
@@ -109,7 +114,7 @@ export function summarize(
     ...empty(),
     projects: projectIds.length,
     uploadsByMonth: months,
-    quality: { bands, assessed: 0, median: null } as QualityStats,
+    quality: { bands, assessed: 0, median: null, histogram: Array.from({ length: 100 / REJECTION_STEP }, () => 0) } as QualityStats,
   };
   const counted = new Set<string>();
 
@@ -126,6 +131,8 @@ export function summarize(
       const band = REJECTION_EDGES.findIndex((edge) => rate < edge);
       bands[band === -1 ? bands.length - 1 : band] += 1;
       rates.push(rate);
+      const step = Math.min(totals.quality.histogram.length - 1, Math.floor(rate / REJECTION_STEP));
+      totals.quality.histogram[step] += 1;
     }
     const bucket: keyof Pick<UsageStats, 'analyzed' | 'failed' | 'inProgress' | 'notAnalyzed'> =
       status === 'completed' ? 'analyzed' : status === 'failed' ? 'failed' : status === 'processing' ? 'inProgress' : 'notAnalyzed';
@@ -168,4 +175,48 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+}
+
+/**
+ * An SVG path through the points that never rises above or dips below the values it joins
+ * (monotone cubic interpolation), so a smoothed distribution cannot show a share under zero.
+ */
+export function smoothPath(points: Array<[number, number]>): string {
+  const n = points.length;
+  if (n === 0) return '';
+  if (n === 1) return `M${points[0][0]},${points[0][1]}`;
+  const dx: number[] = [];
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    dx.push(points[i + 1][0] - points[i][0]);
+    slope.push((points[i + 1][1] - points[i][1]) / dx[i]);
+  }
+  const tangent: number[] = [slope[0]];
+  for (let i = 1; i < n - 1; i++) {
+    tangent.push(slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2);
+  }
+  tangent.push(slope[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (slope[i] === 0) {
+      tangent[i] = 0;
+      tangent[i + 1] = 0;
+      continue;
+    }
+    const a = tangent[i] / slope[i];
+    const b = tangent[i + 1] / slope[i];
+    const size = a * a + b * b;
+    if (size > 9) {
+      const scale = 3 / Math.sqrt(size);
+      tangent[i] = scale * a * slope[i];
+      tangent[i + 1] = scale * b * slope[i];
+    }
+  }
+  const r = (v: number) => Math.round(v * 100) / 100;
+  let d = `M${r(points[0][0])},${r(points[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[i + 1];
+    d += ` C${r(x0 + dx[i] / 3)},${r(y0 + (tangent[i] * dx[i]) / 3)} ${r(x1 - dx[i] / 3)},${r(y1 - (tangent[i + 1] * dx[i]) / 3)} ${r(x1)},${r(y1)}`;
+  }
+  return d;
 }

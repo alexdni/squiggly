@@ -1,6 +1,7 @@
 'use client';
 
-import { REJECTION_LABELS, type DashboardSummary } from '@/lib/dashboard-summary';
+import { useState } from 'react';
+import { REJECTION_LABELS, REJECTION_STEP, smoothPath, type DashboardSummary } from '@/lib/dashboard-summary';
 
 // The charts under the dashboard's usage figures: how the files' analyses stand, how noisy the
 // source files were, uploads by month, and the channel counts recorded. Plain HTML marks coloured by the --viz-* variables in
@@ -72,52 +73,139 @@ const QUALITY_BANDS = [
   { tag: 'Low confidence', color: 'var(--viz-critical)', mark: '✕' },
 ] as const;
 
+// Plot geometry, in SVG user units (the drawing scales with the card's width)
+const W = 600;
+const H = 230;
+const PLOT = { left: 44, right: 12, top: 26, bottom: 34 };
+const PLOT_W = W - PLOT.left - PLOT.right;
+const PLOT_H = H - PLOT.top - PLOT.bottom;
+
+/** A round number at or above `value` for the top of the share axis. */
+function niceCeil(value: number): number {
+  for (const step of [5, 10, 20, 25, 40, 50, 60, 80, 100]) if (value <= step) return step;
+  return 100;
+}
+
 function QualityChart({ totals }: { totals: Totals }) {
-  const { bands, assessed, median } = totals.quality;
-  const max = Math.max(1, ...bands);
+  const { bands, assessed, median, histogram } = totals.quality;
+  const [active, setActive] = useState<number | null>(null);
   const noisy = bands[3] + bands[4];
+
+  // The axis runs to the last occupied step, and at least to 40% so the 30% line is always in view
+  const lastUsed = histogram.reduce((last, files, i) => (files > 0 ? i : last), 0);
+  const steps = Math.min(histogram.length, Math.max(40 / REJECTION_STEP, lastUsed + 2));
+  const xMax = steps * REJECTION_STEP;
+  const shares = histogram.slice(0, steps).map((files) => (assessed > 0 ? (files / assessed) * 100 : 0));
+  const yMax = niceCeil(Math.max(...shares, 1));
+  const x = (rejected: number) => PLOT.left + (rejected / xMax) * PLOT_W;
+  const y = (share: number) => PLOT.top + PLOT_H - (share / yMax) * PLOT_H;
+
+  // One point per step, at its middle, with the curve held to the baseline at both ends
+  const points: Array<[number, number]> = [
+    [x(0), y(shares[0])],
+    ...shares.map((share, i): [number, number] => [x((i + 0.5) * REJECTION_STEP), y(share)]),
+    [x(xMax), y(0)],
+  ];
+  const curve = smoothPath(points);
+  const baseline = y(0);
+  const stepLabel = (i: number) => `${i * REJECTION_STEP}–${(i + 1) * REJECTION_STEP}%`;
+
   return (
     <section className={CARD} aria-labelledby="usage-quality-title">
       <div className="flex items-baseline justify-between gap-3">
         <h4 id="usage-quality-title" className={TITLE}>Signal quality</h4>
         {median !== null && <span className={`${NOTE} tabular-nums`}>Median {median.toFixed(1)}% rejected</span>}
       </div>
-      <p className={NOTE}>Analyzed files by share of the recording rejected as artifact</p>
+      <p className={NOTE}>How much of each analyzed file was rejected as artifact</p>
       {assessed === 0 ? (
         <p className="mt-4 text-sm text-gray-600">No analyzed files yet</p>
       ) : (
         <>
-          <ul className="mt-4 space-y-2">
-            {bands.map((files, i) => {
-              const band = QUALITY_BANDS[i];
-              return (
-                <li
-                  key={REJECTION_LABELS[i]}
+          <div className="relative mt-3">
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              className="block w-full"
+              role="img"
+              aria-label={`Distribution of analyzed files by percent of the recording rejected. ${REJECTION_LABELS.map((label, i) => `${label}: ${bands[i]} files`).join('; ')}.`}
+              onMouseLeave={() => setActive(null)}
+            >
+              {/* Zones: 20-30% noisy, 30% and up low confidence */}
+              <rect x={x(20)} y={PLOT.top} width={x(30) - x(20)} height={PLOT_H} fill="var(--viz-warning)" opacity={0.12} />
+              <rect x={x(30)} y={PLOT.top} width={x(xMax) - x(30)} height={PLOT_H} fill="var(--viz-critical)" opacity={0.12} />
+              <text x={x(25)} y={PLOT.top - 8} textAnchor="middle" fontSize={11} fill="var(--viz-text)">! Noisy</text>
+              <text x={(x(30) + x(xMax)) / 2} y={PLOT.top - 8} textAnchor="middle" fontSize={11} fill="var(--viz-text)">✕ Low confidence</text>
+
+              {/* Share axis: three recessive lines */}
+              {[0, yMax / 2, yMax].map((tick) => (
+                <g key={tick}>
+                  <line x1={PLOT.left} x2={W - PLOT.right} y1={y(tick)} y2={y(tick)} stroke="var(--viz-axis)" strokeWidth={1} opacity={tick === 0 ? 1 : 0.5} />
+                  <text x={PLOT.left - 6} y={y(tick) + 4} textAnchor="end" fontSize={11} fill="var(--viz-text)">{tick}%</text>
+                </g>
+              ))}
+              {Array.from({ length: Math.floor(xMax / 10) + 1 }, (_, i) => i * 10).map((tick) => (
+                <text key={tick} x={x(tick)} y={baseline + 16} textAnchor="middle" fontSize={11} fill="var(--viz-text)">{tick}%</text>
+              ))}
+              <text x={PLOT.left + PLOT_W / 2} y={H - 2} textAnchor="middle" fontSize={11} fill="var(--viz-text)">Share of the recording rejected</text>
+
+              <path d={`${curve} L${x(xMax)},${baseline} L${x(0)},${baseline} Z`} fill="var(--viz-bar)" opacity={0.18} />
+              <path d={curve} fill="none" stroke="var(--viz-bar)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+
+              {median !== null && median <= xMax && (
+                <g>
+                  <line x1={x(median)} x2={x(median)} y1={PLOT.top} y2={baseline} stroke="var(--viz-text)" strokeWidth={1} strokeDasharray="3 3" />
+                  <text x={x(median) + 4} y={PLOT.top + 10} fontSize={11} fill="var(--viz-text)">Median</text>
+                </g>
+              )}
+
+              {active !== null && (
+                <g pointerEvents="none">
+                  <line x1={points[active + 1][0]} x2={points[active + 1][0]} y1={PLOT.top} y2={baseline} stroke="var(--viz-text)" strokeWidth={1} opacity={0.5} />
+                  <circle cx={points[active + 1][0]} cy={points[active + 1][1]} r={5} fill="var(--viz-bar)" stroke="var(--viz-surface)" strokeWidth={2} />
+                </g>
+              )}
+              {/* One hover and focus target per step, the full height of the plot */}
+              {shares.map((share, i) => (
+                <rect
+                  key={i}
+                  x={x(i * REJECTION_STEP)}
+                  y={PLOT.top}
+                  width={PLOT_W / steps}
+                  height={PLOT_H}
+                  fill="transparent"
                   tabIndex={0}
-                  aria-label={`${REJECTION_LABELS[i]} rejected (${band.tag}): ${files} file${files === 1 ? '' : 's'}, ${percent(files, assessed)}`}
-                  className="group relative flex items-center gap-2 rounded-sm text-sm outline-hidden hover:bg-gray-100 focus-visible:bg-gray-100"
-                >
-                  <Tip>
-                    {REJECTION_LABELS[i]} rejected: {files.toLocaleString()} file{files === 1 ? '' : 's'} ({percent(files, assessed)})
-                  </Tip>
-                  <span className="w-24 shrink-0 text-gray-800">{REJECTION_LABELS[i]}</span>
-                  <span className="hidden w-28 shrink-0 text-xs text-gray-600 sm:block">
-                    {band.mark && <span aria-hidden="true">{band.mark} </span>}
-                    {band.tag}
-                  </span>
-                  <span className="flex h-3 flex-1 items-center">
-                    {files > 0 && (
-                      <span
-                        className="block h-full rounded-r-sm"
-                        style={{ width: `max(3px, ${(files / max) * 100}%)`, backgroundColor: band.color }}
-                      />
-                    )}
-                  </span>
-                  <span className="w-9 shrink-0 text-right font-semibold tabular-nums text-gray-800">{files.toLocaleString()}</span>
-                  <span className="w-10 shrink-0 text-right tabular-nums text-gray-600">{percent(files, assessed)}</span>
-                </li>
-              );
-            })}
+                  aria-label={`${stepLabel(i)} rejected: ${histogram[i]} file${histogram[i] === 1 ? '' : 's'}, ${Math.round(share)}% of analyzed files`}
+                  onMouseEnter={() => setActive(i)}
+                  onFocus={() => setActive(i)}
+                  onBlur={() => setActive(null)}
+                  style={{ outline: 'none' }}
+                />
+              ))}
+            </svg>
+            {active !== null && (
+              <div
+                role="tooltip"
+                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-neuro-dark px-2 py-1 text-xs font-medium text-white shadow-lg"
+                style={{ left: `${(points[active + 1][0] / W) * 100}%`, top: `calc(${(points[active + 1][1] / H) * 100}% - 10px)` }}
+              >
+                {stepLabel(active)} rejected: {histogram[active].toLocaleString()} file{histogram[active] === 1 ? '' : 's'} ({Math.round(shares[active])}%)
+              </div>
+            )}
+          </div>
+
+          {/* The same files in the five quality bands */}
+          <ul className="mt-3 grid grid-cols-5 gap-2">
+            {bands.map((files, i) => (
+              <li key={REJECTION_LABELS[i]} className="border-t-2 pt-1.5" style={{ borderColor: QUALITY_BANDS[i].color }}>
+                <div className="text-xs text-gray-600">{REJECTION_LABELS[i]}</div>
+                <div className="text-sm font-semibold tabular-nums text-gray-800">
+                  {files.toLocaleString()} <span className="font-normal text-gray-600">{percent(files, assessed)}</span>
+                </div>
+                <div className="hidden text-[11px] text-gray-600 sm:block">
+                  {QUALITY_BANDS[i].mark && <span aria-hidden="true">{QUALITY_BANDS[i].mark} </span>}
+                  {QUALITY_BANDS[i].tag}
+                </div>
+              </li>
+            ))}
           </ul>
           <p className={`mt-3 ${NOTE}`}>
             {noisy === 0

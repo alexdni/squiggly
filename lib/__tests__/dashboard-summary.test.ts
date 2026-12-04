@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { channelLabel, formatBytes, formatHours, summarize } from '../dashboard-summary';
+import { channelLabel, formatBytes, formatHours, smoothPath, summarize } from '../dashboard-summary';
 
 const rec = (id: string, project_id: string, n_channels: number | null = 19) => ({
   id, project_id, n_channels, duration_seconds: '120.00', file_size: 1024 * 1024,
@@ -39,6 +39,11 @@ describe('quality', () => {
     expect(totals.quality.bands).toEqual([2, 2, 2, 2, 2]);
     expect(totals.quality.assessed).toBe(10);
     expect(totals.quality.median).toBe((10 + 19.99) / 2);
+    // 5-point steps: 0-5, 5-10, 10-15, 15-20, 20-25, 25-30, 30-35 ... 85-90
+    expect(totals.quality.histogram).toHaveLength(20);
+    expect(totals.quality.histogram.slice(0, 7)).toEqual([2, 2, 1, 1, 1, 1, 1]);
+    expect(totals.quality.histogram[17]).toBe(1);
+    expect(totals.quality.histogram.reduce((a, b) => a + b, 0)).toBe(10);
   });
 
   it('uses only the latest completed analysis that states a rate', () => {
@@ -54,11 +59,12 @@ describe('quality', () => {
         { recording_id: 'e', status: 'completed', created_at: '2026-01-02', rejection: 'n/a' },
       ]
     );
-    expect(totals.quality).toEqual({ bands: [1, 0, 0, 0, 0], assessed: 1, median: 3.2 });
+    expect(totals.quality).toMatchObject({ bands: [1, 0, 0, 0, 0], assessed: 1, median: 3.2 });
+    expect(totals.quality.histogram[0]).toBe(1);
   });
 
   it('is empty when nothing is analyzed', () => {
-    expect(summarize(['p1'], [rec('a', 'p1')], []).totals.quality).toEqual({ bands: [0, 0, 0, 0, 0], assessed: 0, median: null });
+    expect(summarize(['p1'], [rec('a', 'p1')], []).totals.quality).toMatchObject({ bands: [0, 0, 0, 0, 0], assessed: 0, median: null });
   });
 });
 
@@ -77,6 +83,23 @@ describe('uploadsByMonth', () => {
     expect(totals.uploadsByMonth[11]).toEqual({ month: '2026-03', files: 2 });
     expect(totals.uploadsByMonth.reduce((n, m) => n + m.files, 0)).toBe(3);
     expect(totals.sessions).toBe(5);
+  });
+});
+
+describe('smoothPath', () => {
+  it('passes through every point and stays within the values it joins', () => {
+    const points: Array<[number, number]> = [[0, 100], [10, 100], [20, 0], [30, 80], [40, 100]];
+    const d = smoothPath(points);
+    expect(d.startsWith('M0,100')).toBe(true);
+    for (const [x, y] of points.slice(1)) expect(d).toContain(` ${x},${y}`);
+    // every control and end point's y stays inside the data's range: no overshoot past the baseline
+    const ys = [...d.matchAll(/[\d.-]+,([\d.-]+)/g)].map((m) => Number(m[1]));
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(100);
+  });
+  it('handles zero and one point', () => {
+    expect(smoothPath([])).toBe('');
+    expect(smoothPath([[3, 4]])).toBe('M3,4');
   });
 });
 
