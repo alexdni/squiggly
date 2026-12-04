@@ -59,13 +59,17 @@ describe('MCP leak test', () => {
     }
     for (const a of [w.eoA, w.ecA, w.oldA]) {
       for (const section of DETAIL_SECTIONS) {
-        await tool('get_analysis_detail', { analysis: a.id, section, ...(section === 'psd' ? { region: 'occipital' } : {}) });
+        await tool('get_analysis_detail', { analysis: a.id, section, ...(section === 'psd' ? { region: 'occipital' } : {}), ...(section === 'spectrogram' ? { channel: 'Fp1' } : {}) });
       }
     }
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'band_power', condition: 'ec', band: 'alpha1', region: 'occipital' });
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'connectivity', condition: 'eo', band: 'theta' });
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'psd', channel: 'T7' });
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'events', page: 1 });
+    await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'coherence', condition: 'eo', band: 'theta', reference: 'laplacian', channel: 'Fz', page: 1 });
+    await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'network', band: 'beta' });
+    await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'psd_map', region: 'frontal' });
+    await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'spectrogram', channel: 'Fp1', condition: 'eo' });
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'qc', condition: 'ec' });
     await tool('compare_sessions', { a: w.oldA.id, b: w.eoA.id });
     await tool('compare_sessions', { a: sessionId([w.old.id]), b: `https://squiggly.example/analyses/${w.ecA.id}` });

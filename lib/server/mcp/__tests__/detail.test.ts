@@ -200,3 +200,141 @@ describe('buildDetail', () => {
     expect(dump(buildDetail(i, 'psd', { channel: 'Fz' }))).not.toContain(SECRETS.filename);
   });
 });
+
+describe('buildDetail: sections added for full metric coverage', () => {
+  const screens = () => input({ screens: true, events: [makeEvent()] });
+
+  it('coherence lists every pair on the chosen reference, strongest first, with paging and a channel filter', () => {
+    const out = buildDetail(input(), 'coherence', {}) as any;
+    expect(out).toMatchObject({ condition: 'ec', band: 'alpha', reference: 'average', n_epochs: 50, chance_level: 0.02, total_pairs: 171, page: 1, next_page: null });
+    expect(out.available_references).toEqual(['average', 'linked_ears', 'laplacian']);
+    expect(out.pairs).toHaveLength(171);
+    expect(out.pairs[0].value).toBeGreaterThanOrEqual(out.pairs[170].value);
+
+    const lap = buildDetail(input(), 'coherence', { reference: 'laplacian', band: 'theta', condition: 'eo', channel: 'Fz' }) as any;
+    expect(lap).toMatchObject({ reference: 'laplacian', band: 'theta', condition: 'eo', channel: 'Fz', total_pairs: 18 });
+    expect(lap.pairs.every((p: any) => p.ch1 === 'Fz' || p.ch2 === 'Fz')).toBe(true);
+    // the references differ: linked ears sits 0.2 above the Laplacian in the fixture
+    const le = buildDetail(input(), 'coherence', { reference: 'linked_ears', band: 'theta', condition: 'eo', channel: 'Fz' }) as any;
+    expect(le.pairs[0].value).toBeGreaterThan(lap.pairs[0].value);
+
+    expect(() => buildDetail(input(), 'coherence', { reference: 'mastoid' })).toThrow(/average, linked_ears, laplacian/);
+    expect(() => buildDetail(input(), 'coherence', { channel: 'Nope' })).toThrow(/Valid channels/);
+    expect(() => buildDetail(input(), 'coherence', { band: 'gamma' })).toThrow(/Valid bands/);
+  });
+
+  it('coherence says which references exist when the asked one is absent', () => {
+    const i = input();
+    delete (i.results!.connectivity.ec as any).coherence_refs;
+    expect(() => buildDetail(i, 'coherence', { reference: 'laplacian' })).toThrow(/Available references: average/);
+    delete (i.results!.connectivity.ec as any).coherence;
+    delete (i.results!.connectivity.eo as any).coherence;
+    delete (i.results!.connectivity.eo as any).coherence_refs;
+    expect(() => buildDetail(i, 'coherence', {})).toThrow(/no coherence/);
+  });
+
+  it('connectivity pages past 200 pairs and filters by channel', () => {
+    const big = input({ connectivityPairs: 450 });
+    const p1 = buildDetail(big, 'connectivity', {}) as any;
+    expect(p1).toMatchObject({ total_pairs: 450, page: 1, next_page: 2, measure: 'wPLI' });
+    expect(p1.pairs).toHaveLength(200);
+    const p3 = buildDetail(big, 'connectivity', { page: 3 }) as any;
+    expect(p3.pairs).toHaveLength(50);
+    expect(p3.next_page).toBeNull();
+    expect((buildDetail(input(), 'connectivity', { channel: 'O1' }) as any).total_pairs).toBe(18);
+  });
+
+  it('network gives the per-channel and per-region values for every band, or one', () => {
+    const out = buildDetail(input(), 'network', {}) as any;
+    expect(Object.keys(out.bands)).toEqual(['delta', 'theta', 'alpha', 'beta']);
+    expect(out.bands.alpha).toMatchObject({ global_efficiency: 0.432, small_worldness: 1.43 });
+    expect(Object.keys(out.bands.alpha.clustering_by_channel)).toHaveLength(19);
+    expect(Object.keys(out.bands.alpha.node_strength)).toHaveLength(19);
+    expect(out.bands.alpha.regional_connectivity).toEqual({ frontal: 0.3, central: 0.31, parietal: 0.32, occipital: 0.33, temporal: 0.34 });
+    expect(Object.keys((buildDetail(input(), 'network', { band: 'beta' }) as any).bands)).toEqual(['beta']);
+  });
+
+  it('alpha_peak and complexity cover every channel with both of their values', () => {
+    const peak = buildDetail(input(), 'alpha_peak', { condition: 'eo' }) as any;
+    expect(Object.keys(peak.channels)).toHaveLength(19);
+    expect(peak.channels.Fp1).toEqual({ peak_hz: 9.8, peak_power: 5 });
+    expect(peak.mean_hz).toBeCloseTo(9.9, 1);
+    expect(peak.posterior_mean_hz).not.toBeNull();
+
+    const lzc = buildDetail(input(), 'complexity', {}) as any;
+    expect(Object.keys(lzc.channels)).toHaveLength(19);
+    expect(lzc.channels.Fp1).toEqual({ lzc: 30, normalized: 0.7 });
+  });
+
+  it('psd_map gives every channel in the same 1 Hz bins as psd', () => {
+    const map = buildDetail(input(), 'psd_map', { condition: 'eo' }) as any;
+    expect(map.hz_lo).toHaveLength(45);
+    expect(map.hz_lo[0]).toBe(1);
+    expect(Object.keys(map.channels)).toHaveLength(19);
+    const one = buildDetail(input(), 'psd', { condition: 'eo', channel: 'Cz' }) as any;
+    expect(map.channels.Cz).toEqual(one.bins.map((b: any) => b.power));
+    expect(Object.keys((buildDetail(input(), 'psd_map', { region: 'occipital' }) as any).channels)).toEqual(['O1', 'O2']);
+  });
+
+  it('spectrogram bins one channel to 1 Hz and at most 40 time steps', () => {
+    const out = buildDetail(input(), 'spectrogram', { channel: 'Fp1', condition: 'eo' }) as any;
+    expect(out).toMatchObject({ channel: 'Fp1', condition: 'eo', units: 'dB', bin_width_hz: 1 });
+    expect(out.times_s).toHaveLength(40);
+    expect(out.power_db).toHaveLength(40);
+    expect(out.power_db[0]).toHaveLength(45);
+    // fixture power is t - f: the first step averages frames 0 and 1 (t 0, 1), bin 1-2 Hz holds 1.0 and 1.5 Hz
+    expect(out.power_db[0][0]).toBe(-0.75);
+    expect(out.times_s[0]).toBe(1);
+    expect(() => buildDetail(input(), 'spectrogram', {})).toThrow(/Give a channel/);
+    expect(() => buildDetail(input(), 'spectrogram', { channel: 'Nope' })).toThrow(/No spectrogram/);
+    // listed in the file but not inline, and no file loaded
+    expect(() => buildDetail(input(), 'spectrogram', { channel: 'Cz' })).toThrow(/not available right now/);
+    // the same channel once the caller has loaded it from the file
+    const loaded = buildDetail(input(), 'spectrogram', { channel: 'Cz' }, { condition: 'ec', data: (input().results!.spectrograms!.ec as any).Fp1 }) as any;
+    expect(loaded).toMatchObject({ channel: 'Cz', condition: 'ec' });
+  });
+
+  it('screens reports the detector summaries, segments and reference, with engine text cleaned', () => {
+    const out = buildDetail(screens(), 'screens', {}) as any;
+    expect(out.segments).toEqual({ eo: { start_s: 0, end_s: 150 }, ec: { start_s: 150, end_s: 300 } });
+    expect(out.reference).toMatchObject({ recorded: 'LE', recorded_source: 'detected', applied: 'average' });
+    expect(out.reference.basis).toContain('19 of 19 channels');
+    expect(out.mu_rhythm.ec.sites.C3).toMatchObject({ bursts: 12, bursts_per_min: 4.81, sharpness_ratio: 1.41 });
+    expect(out.normal_variants.eo.beta_spindles).toMatchObject({ beta_peak_hz: 21.5, spindles: 7 });
+    expect(out.normal_variants.eo.low_voltage_fast.flagged).toBe(true);
+    expect(out.normal_variants.ec.fast_alpha_variant).toMatchObject({ alpha_hz: 10, reactivity: null });
+    expect(out.paroxysmal_slowing.eo.patterns).toEqual({ firda: 1, 'polymorphic-delta': 1 });
+    expect(out.periodic_artifacts.removed_before_cleaning).toBe(true);
+    expect(out.periodic_artifacts.artifacts[0]).toMatchObject({ fundamental_hz: 16.7, harmonics: [1, 2, 3] });
+    expect(out.periodic_artifacts.artifacts[0].channels.map((c: any) => c.label)).toEqual(['Fp1']);
+    expect(out.event_detection).toMatchObject({ coverage_tier: 'A', epochs_rejected_by_detection: 1 });
+    const text = dump(out);
+    for (const secret of ['KERN_SECRET', '/var/task', 'Anna', '.edf']) expect(text).not.toContain(secret);
+    expect(() => buildDetail(input(), 'screens', {})).toThrow(/no detector screens/);
+  });
+
+  it('qc adds the cleaning steps and the rejected epochs with their reasons', () => {
+    const out = buildDetail(input(), 'qc', {}) as any;
+    expect(out.cleaning).toMatchObject({ artifact_mode: 'pipeline', profile: 'full', asr: { ran: true, k: 20, fraction_windows_modified: 0.04 }, original_sample_rate_hz: 256, n_channels: 19 });
+    expect(out.rejected_epochs).toEqual([{ start_s: 20, end_s: 22, reason: 'amplitude', condition: 'eo' }]);
+    expect((buildDetail(input(), 'qc', { condition: 'ec' }) as any).rejected_epochs_total).toBe(0);
+  });
+
+  it('hrv and sloreta carry their context fields without engine ids', () => {
+    const hrv = buildDetail(input({ hrv: true }), 'hrv', {}) as any;
+    expect(hrv).toHaveProperty('channel');
+    expect(hrv).toHaveProperty('sample_rate_hz');
+    expect(Array.isArray(hrv.notes)).toBe(true);
+    const sl = buildDetail(input({ sloreta: true }), 'sloreta', {}) as any;
+    expect(sl.voxel_count).toBeGreaterThan(0);
+    expect(sl.bands[0]).toHaveProperty('band');
+    expect(dump(sl)).not.toContain(SECRETS.kernelId);
+    expect(dump(sl)).not.toContain(SECRETS.headModelId);
+  });
+
+  it('never returns the spectrograms file path', () => {
+    for (const section of ['spectrogram', 'psd_map', 'qc'] as const) {
+      expect(dump(buildDetail(input(), section, { channel: 'Fp1' }))).not.toContain('spectrograms.json');
+    }
+  });
+});

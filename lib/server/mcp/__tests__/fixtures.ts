@@ -18,6 +18,7 @@ import {
   type PsdData,
   type QcReportSummary,
   type SloretaResults,
+  type SpectrogramData,
 } from '@/lib/analysis-results';
 import type { RecordingRow } from '@/lib/server/mcp/sessions';
 import type { AnalysisInput } from '@/lib/server/mcp/summary';
@@ -33,6 +34,7 @@ export const SECRETS = {
   filePath: 'recordings/p1/Anna_Smith_2026-10-01_EO.edf',
   evidence: 'EVIDENCE_SECRET',
   configSecret: 'CONFIG_SECRET',
+  spectrogramsPath: 'analysis/KERN_SECRET/spectrograms.json',
 } as const;
 
 /** QC warnings built from exception messages, carrying a URL, a server path and the kernel id. */
@@ -137,6 +139,14 @@ export interface ResultsOptions {
   extraPairs?: { ch1: string; ch2: string }[];
   /** sLORETA peak region text; default 'left frontal' */
   sloretaRegion?: string;
+  /** detector screens, segments and reference info, with leaky engine text in the free-text fields */
+  screens?: boolean;
+}
+
+/** A spectrogram of `frames` time steps over 0-50 Hz in 0.5 Hz steps: power_db[t][f] = t - f. */
+export function makeSpectrogram(frames = 100): SpectrogramData {
+  const freqs = Array.from({ length: 101 }, (_, k) => k * 0.5);
+  return { times: Array.from({ length: frames }, (_, t) => t * 2), freqs, power_db: Array.from({ length: frames }, (_, t) => freqs.map((f) => t - f)) };
 }
 
 const REGION_OF: Record<string, 'occipital' | 'parietal' | 'other'> = {
@@ -212,7 +222,23 @@ function makeConnectivity(cond: Condition, pairCount?: number, extraPairs: { ch1
     CONNECTIVITY_BAND_NAMES.forEach((band) => (entry[band] = 0.99));
     pair_data.push(entry);
   }
-  return { connectivity_matrices: matrices, network_metrics: metrics, pair_data };
+  // Coherence: wPLI's values plus a per-reference offset, so the three references can be told apart
+  const coherence = (shift: number) => ({
+    n_epochs: 50,
+    matrices: Object.fromEntries(
+      CONNECTIVITY_BAND_NAMES.map((band) => [
+        band,
+        { matrix: matrices[band].matrix.map((row, i) => row.map((v, j) => (i === j ? 1 : Math.min(1, v / 2 + shift)))), channels: ch },
+      ]),
+    ) as Connectivity['connectivity_matrices'],
+  });
+  return {
+    connectivity_matrices: matrices,
+    network_metrics: metrics,
+    pair_data,
+    coherence: coherence(0.1),
+    coherence_refs: { linked_ears: coherence(0.2), laplacian: coherence(0) },
+  };
 }
 
 function makeAlphaPeak(cond: Condition): AlphaPeak {
@@ -346,6 +372,9 @@ export function makeResults(opts: ResultsOptions = {}): AnalysisResults {
     risk_patterns: { adhd_like: true, anxiety_like: false, depression_like: false, sleep_dysregulation: false, hyper_arousal: false, ...opts.risk },
     rejected_epochs: [{ start: 20, end: 22, reason: 'amplitude', condition: conditions[0] }],
     psd: per(() => makePsd(opts.psdStepHz)),
+    spectrograms: per(() => ({ Fp1: makeSpectrogram() })),
+    spectrogram_channels: [...CHANNELS_1020],
+    spectrograms_path: SECRETS.spectrogramsPath,
     visuals: {},
     processing_metadata: {
       engine: opts.engine ?? 'hybrid-asr-ica@0.33.0',
@@ -380,6 +409,21 @@ export function makeResults(opts: ResultsOptions = {}): AnalysisResults {
       nRejectedEpochsNet: 1,
       retainedEpochFractionRemoved: 0.01,
       dismissed: { applied: 0, unknownIds: 0, notDismissible: 0, epochsRestored: 0 },
+    };
+  }
+  if (opts.screens) {
+    results.segments = { ...(has('eo') ? { eo: { start: 0, end: 150.04 } } : {}), ...(has('ec') ? { ec: { start: 150.04, end: 300 } } : {}) };
+    results.reference = { recorded: 'LE', recorded_source: 'detected', evidence: '19 of 19 channels labelled -LE (see /var/task/sloreta/KERN_SECRET.bin)', applied: 'average' };
+    const site = { bursts: 12, bursts_per_min: 4.8123, burst_time_pct: 9.5123, median_burst_s: 1.1123, sharpness_ratio: 1.4123, rhythmic_trains: 20 };
+    results.mu_morphology = per((): NonNullable<AnalysisResults['mu_morphology']>[Condition] => ({ analyzed_sec: 150, sites: { C3: site, C4: { ...site, bursts: 3 } } })) as AnalysisResults['mu_morphology'];
+    results.variant_screens = {
+      ...(has('eo') ? { eo: { analyzed_sec: 150, beta_spindles: { beta_peak_hz: 21.5123, beta_peak_db: 4.2, spindles: 7, per_min: 2.8 }, low_voltage: { amplitude_uv: 14.2, alpha_share: 0.1, beta_share: 0.4, alpha_peak_db: 0.5, flagged: true } } } : {}),
+      ...(has('ec') ? { ec: { analyzed_sec: 150, fast_alpha: { alpha_hz: 10, fast_peak_hz: 19.9, fast_peak_db: 3.1, dominance: 0.6, posterior_ratio: 1.8, reactivity: null, bursts: 5 } } } : {}),
+    };
+    results.paroxysmal_slowing = per(() => ({ analyzed_sec: 150, bursts: 2, bursts_per_min: 0.8, burst_time_pct: 1.5, patterns: { firda: 1, 'polymorphic-delta': 1, '/var/task/x.edf': 9 } })) as AnalysisResults['paroxysmal_slowing'];
+    results.periodic_artifacts = {
+      removed: true,
+      artifacts: [{ fundamental: 16.6667, harmonics: [1, 2, 3], frequencies: [16.67, 33.33, 50], channels: [{ label: 'Fp1', harmonics: [1, 2], prominence_db: [12.3456, 8.1], coverage: 0.9 }, { label: 'Anna_Smith', harmonics: [1], prominence_db: [5], coverage: 1 }] }],
     };
   }
   if (opts.legacy) {

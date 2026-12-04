@@ -8,12 +8,42 @@ import type { CallToolResult, McpServer, ServerContext } from '@modelcontextprot
 import type { DatabaseClient } from '@/lib/db/types';
 import { compareSessions } from './compare';
 import { listProjects, listSessions, loadAnalysis, loadProjectSummaries, loadSession, type LoadedSession } from './data';
-import { DETAIL_SECTIONS, buildDetail } from './detail';
+import { DETAIL_SECTIONS, buildDetail, type SpectrogramLoader } from './detail';
+import type { Condition, SpectrogramData } from '@/lib/analysis-results';
+import { getStorageClient } from '@/lib/storage';
+import type { AnalysisInput } from './summary';
 import { McpUserError } from './errors';
 import { GUIDANCE, GUIDANCE_SHORT } from './guidance';
 import { UUID_RE, decodeSessionId, parseRef } from './ids';
 import { buildSessionSummary } from './summary';
 import { TREND_METRICS, buildTrend } from './trend';
+
+const SPECTROGRAM_CHANNEL_RE = /^[A-Za-z0-9-]{1,8}$/;
+
+/**
+ * One channel's spectrogram from the analysis's spectrograms file. The caller has already been
+ * authorized for the analysis; the path comes from its stored results, never from the request.
+ * Null when there is no file or it cannot be read: the section then uses the inline spectrograms.
+ */
+async function loadSpectrogram(input: AnalysisInput, channel: string | undefined, wanted: Condition | undefined): Promise<SpectrogramLoader> {
+  const path = input.results?.spectrograms_path;
+  if (!path || typeof path !== 'string' || !channel || !SPECTROGRAM_CHANNEL_RE.test(channel)) return null;
+  try {
+    const file = await getStorageClient().download('visuals', path);
+    const all = JSON.parse(new TextDecoder().decode(file)) as Partial<Record<Condition, Record<string, SpectrogramData> | null>>;
+    // An unlabelled run files a single-condition recording under one key; read whichever holds it
+    const order: Condition[] = wanted ? [wanted, wanted === 'eo' ? 'ec' : 'eo'] : ['ec', 'eo'];
+    const single = !(all.eo?.[channel] && all.ec?.[channel]);
+    for (const [i, cond] of order.entries()) {
+      const data = all[cond]?.[channel];
+      if (data && (i === 0 || !wanted || single)) return { condition: wanted ?? cond, data };
+    }
+    return null;
+  } catch (err) {
+    console.error('MCP spectrogram load failed:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 
 export interface McpCtx {
   userId: string;
@@ -174,8 +204,17 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
       title: 'Analysis detail',
       description:
         `Drill into one analysis. \`section\`: ${DETAIL_SECTIONS.join(', ')}. ` +
-        'Optional filters: condition (eo or ec); band (band_power, connectivity); channel and region (band_power, psd); page (events, 1-based, 100 per page). ' +
-        'Results are bounded: up to 200 connectivity pairs, PSD in 1 Hz bins up to 45 Hz. ' +
+        'What each holds: band_power (absolute and relative power per channel and band); connectivity (wPLI per channel pair); ' +
+        'coherence (magnitude-squared coherence per channel pair, on the average, linked_ears or laplacian reference); ' +
+        'network (graph metrics of the wPLI network, with per-channel clustering and node strength and per-region connectivity); ' +
+        'alpha_peak (individual alpha frequency and power per channel); complexity (Lempel-Ziv per channel); ' +
+        'psd (one channel or region in 1 Hz bins); psd_map (every channel in 1 Hz bins, the data behind the 1 Hz brain maps); ' +
+        'spectrogram (one channel over time, 1 Hz bins); events (detected events); ' +
+        'screens (mu rhythm, normal variants, paroxysmal slowing, periodic artifacts, EO/EC segments, reference, detection coverage); ' +
+        'sloreta (source maxima per band); hrv; qc (quality, cleaning steps, rejected epochs with reasons). ' +
+        'Optional filters: condition (eo or ec); band (band_power, connectivity, coherence, network); channel (band_power, psd, spectrogram, or pairs touching it in connectivity and coherence); ' +
+        'region (band_power, psd, psd_map); reference (coherence); page (events, 1-based, 100 per page; connectivity and coherence, 200 pairs per page). ' +
+        'Results are bounded: 200 pairs per page, spectra in 1 Hz bins up to 45 Hz, spectrograms in at most 40 time steps. ' +
         `\`analysis\`: an analysis id or a pasted Squiggly analysis link. ${LINKS}`,
       inputSchema: z.object({
         analysis: z.string().describe('Analysis id or pasted Squiggly analysis link'),
@@ -185,13 +224,16 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
         channel: z.string().optional(),
         region: z.string().optional(),
         page: z.number().int().min(1).optional(),
+        reference: z.enum(['average', 'linked_ears', 'laplacian']).optional().describe('coherence only; default average'),
       }),
       annotations: readOnly,
     },
     async ({ analysis, section, ...filter }, extra) =>
-      run('get_analysis_detail', extra, idsOf(analysis), async (c) =>
-        buildDetail(await loadAnalysis(c.db, c.userId, analysis), section, filter),
-      ),
+      run('get_analysis_detail', extra, idsOf(analysis), async (c) => {
+        const input = await loadAnalysis(c.db, c.userId, analysis);
+        const spectrogram = section === 'spectrogram' ? await loadSpectrogram(input, filter.channel, filter.condition) : undefined;
+        return buildDetail(input, section, filter, spectrogram);
+      }),
   );
 
   server.registerTool(

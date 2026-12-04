@@ -44,6 +44,7 @@ export function world() {
     bad_channels: ['T7', 'Anna Smith'],
     icaLabels: ['eye-blink', 'muscle (see /var/task/sloreta/KERN_SECRET.bin)', 'https://storage.example.test/Anna_Smith.edf'],
     extraPairs: [{ ch1: 'Anna_Smith', ch2: 'Fz' }, { ch1: 'Cz', ch2: '/storage/x' }],
+    screens: true,
     sloretaRegion: 'left frontal (atlas https://storage.example.test/Anna_Smith/atlas.nii)',
     detectors: [
       { name: 'eye-blink', ran: true },

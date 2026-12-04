@@ -1370,7 +1370,7 @@ export default function AnalysisDetailsClient({
                   Spatial distribution of EEG band power across the scalp for all frequency bands (blue = low, red = high)
                 </p>
                 <LegacyOrLive results={results} visual={{ key: 'topomap_grid', alt: 'Band power topographic maps' }}>
-                  <TopomapGrid bandPower={results?.band_power} />
+                  <TopomapGrid bandPower={results?.band_power} psd={results?.psd} />
                 </LegacyOrLive>
               </div>
             )}
