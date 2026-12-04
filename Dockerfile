@@ -59,7 +59,6 @@ COPY lib ./lib
 COPY app ./app
 COPY types ./types
 COPY middleware.ts ./middleware.ts
-COPY tailwind.config.ts ./tailwind.config.ts
 COPY postcss.config.js ./postcss.config.js
 COPY tsconfig.json ./tsconfig.json
 

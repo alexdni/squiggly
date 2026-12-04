@@ -57,7 +57,7 @@ function LocalLoginForm() {
   return (
     <form onSubmit={handleLocalLogin} className="space-y-4">
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-sm">
           {error}
         </div>
       )}
@@ -141,7 +141,7 @@ function GoogleLoginForm() {
   return (
     <>
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-sm">
           {error}
         </div>
       )}
@@ -179,7 +179,7 @@ export default function LoginPage() {
   const localAuth = isLocalAuthMode();
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-24 bg-gradient-to-b from-neuro-light to-white">
+    <main className="flex min-h-screen flex-col items-center justify-center p-24 bg-linear-to-b from-neuro-light to-white">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
           <h1 className="flex justify-center mb-4">

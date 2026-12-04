@@ -88,11 +88,11 @@ function ComparisonColumns({
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="border border-blue-200 rounded-lg p-4 bg-blue-50 min-w-0">
         <h4 className="text-lg font-semibold text-blue-900 mb-3 text-center">Recording A</h4>
-        <div className="bg-white rounded border border-gray-200 p-2 sm:p-3">{render('A', sides.a)}</div>
+        <div className="bg-white rounded-sm border border-gray-200 p-2 sm:p-3">{render('A', sides.a)}</div>
       </div>
       <div className="border border-green-200 rounded-lg p-4 bg-green-50 min-w-0">
         <h4 className="text-lg font-semibold text-green-900 mb-3 text-center">Recording B</h4>
-        <div className="bg-white rounded border border-gray-200 p-2 sm:p-3">{render('B', sides.b)}</div>
+        <div className="bg-white rounded-sm border border-gray-200 p-2 sm:p-3">{render('B', sides.b)}</div>
       </div>
     </div>
   );

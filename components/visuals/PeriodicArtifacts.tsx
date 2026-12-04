@@ -82,7 +82,7 @@ export default function PeriodicArtifactsCard({ periodic, alphaPeak, onSetRemova
                 {artifact.channels.map((c) => (
                   <span
                     key={c.label}
-                    className="text-xs px-2 py-0.5 rounded border border-gray-300 bg-gray-50 text-gray-800"
+                    className="text-xs px-2 py-0.5 rounded-sm border border-gray-300 bg-gray-50 text-gray-800"
                     title={`${c.label}: lines ×${c.harmonics.join(', ×')}, up to ${Math.max(...c.prominence_db)} dB above the background`}
                   >
                     {c.label} · {percent(c.coverage)} of the recording
@@ -90,7 +90,7 @@ export default function PeriodicArtifactsCard({ periodic, alphaPeak, onSetRemova
                 ))}
               </div>
               {onAlpha.length > 0 && !removed && (
-                <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded px-3 py-2 mt-3">
+                <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-sm px-3 py-2 mt-3">
                   The alpha peak on{' '}
                   {onAlpha
                     .map(({ condition, channels }) => `${channels.join(', ')} (${CONDITION_LABELS[condition]})`)

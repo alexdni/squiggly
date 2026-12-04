@@ -61,7 +61,7 @@ export default function ConnectAiModal({ isOpen, onClose, analysisUrl }: Connect
 
   return (
     <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -96,7 +96,7 @@ export default function ConnectAiModal({ isOpen, onClose, analysisUrl }: Connect
           <div>
             <h3 className="font-semibold text-neuro-dark mb-2">Server URL</h3>
             <div className="flex gap-2">
-              <code className="flex-1 bg-gray-50 border border-gray-200 rounded px-3 py-2 text-sm text-gray-900 break-all">
+              <code className="flex-1 bg-gray-50 border border-gray-200 rounded-sm px-3 py-2 text-sm text-gray-900 break-all">
                 {serverUrl}
               </code>
               <button
@@ -144,7 +144,7 @@ export default function ConnectAiModal({ isOpen, onClose, analysisUrl }: Connect
             <ul className="space-y-2">
               {prompts.map((p) => (
                 <li key={p} className="flex gap-2 items-start">
-                  <span className="flex-1 text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded px-3 py-2 break-words">
+                  <span className="flex-1 text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-sm px-3 py-2 wrap-break-word">
                     {p}
                   </span>
                   <button

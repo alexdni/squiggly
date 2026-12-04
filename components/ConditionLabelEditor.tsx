@@ -100,7 +100,7 @@ export default function ConditionLabelEditor({
         step={1}
         value={Number.isFinite(value) ? value : ''}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-1 w-24 rounded border border-gray-300 px-2 py-1 text-sm text-gray-900"
+        className="mt-1 w-24 rounded-sm border border-gray-300 px-2 py-1 text-sm text-gray-900"
       />
     </label>
   );

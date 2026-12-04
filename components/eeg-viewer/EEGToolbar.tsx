@@ -77,7 +77,7 @@ export default function EEGToolbar({
           step={10}
           value={localSensitivity}
           onChange={(e) => setLocalSensitivity(e.target.value)}
-          className="border border-gray-300 rounded px-1.5 py-0.5 w-16 text-sm text-gray-900 bg-white"
+          className="border border-gray-300 rounded-sm px-1.5 py-0.5 w-16 text-sm text-gray-900 bg-white"
         />
         <span className="text-xs text-gray-600">uV</span>
       </div>
@@ -93,7 +93,7 @@ export default function EEGToolbar({
               windowDurationSeconds: Number(e.target.value),
             })
           }
-          className="border border-gray-300 rounded px-1.5 py-0.5 text-sm text-gray-900 bg-white"
+          className="border border-gray-300 rounded-sm px-1.5 py-0.5 text-sm text-gray-900 bg-white"
         >
           <option value={5}>5s</option>
           <option value={10}>10s</option>
@@ -116,7 +116,7 @@ export default function EEGToolbar({
           onChange={(e) => setLocalHP(e.target.value)}
           disabled={filtersDisabled}
           title={filtersDisabled ? 'Cleaned data is already filtered' : 'Zero-phase 4th-order Butterworth high-pass (0 = off)'}
-          className="disabled:opacity-50 border border-gray-300 rounded px-1.5 py-0.5 w-14 text-sm text-gray-900 bg-white"
+          className="disabled:opacity-50 border border-gray-300 rounded-sm px-1.5 py-0.5 w-14 text-sm text-gray-900 bg-white"
         />
         <span className="text-xs text-gray-600">Hz</span>
       </div>
@@ -133,7 +133,7 @@ export default function EEGToolbar({
           onChange={(e) => setLocalLP(e.target.value)}
           disabled={filtersDisabled}
           title={filtersDisabled ? 'Cleaned data is already filtered' : 'Zero-phase 4th-order Butterworth low-pass'}
-          className="disabled:opacity-50 border border-gray-300 rounded px-1.5 py-0.5 w-14 text-sm text-gray-900 bg-white"
+          className="disabled:opacity-50 border border-gray-300 rounded-sm px-1.5 py-0.5 w-14 text-sm text-gray-900 bg-white"
         />
         <span className="text-xs text-gray-600">Hz</span>
       </div>
@@ -151,7 +151,7 @@ export default function EEGToolbar({
           }
           disabled={filtersDisabled}
           title={filtersDisabled ? 'Cleaned data is already filtered' : 'Notch at mains frequency and harmonics'}
-          className="disabled:opacity-50 border border-gray-300 rounded px-1.5 py-0.5 text-sm text-gray-900 bg-white"
+          className="disabled:opacity-50 border border-gray-300 rounded-sm px-1.5 py-0.5 text-sm text-gray-900 bg-white"
         >
           <option value={0}>Off</option>
           <option value={50}>50 Hz</option>

@@ -56,7 +56,7 @@ function MetricRow({ metric }: { metric: TheraqMetricResult }) {
           {formatValue(metric)}
         </span>
       </div>
-      <div className="relative mt-1 h-2 w-full overflow-hidden rounded bg-gray-100">
+      <div className="relative mt-1 h-2 w-full overflow-hidden rounded-sm bg-gray-100">
         {metric.norms.map((n, i) => {
           const colour = 'colour' in n ? n.colour : undefined;
           const left = pct(n.range[0]);
@@ -98,7 +98,7 @@ function IndexGauge({ id, index }: { id: string; index: TheraqIndexResult }) {
           <span className="text-xs font-normal text-gray-500">/10</span>
         </span>
       </div>
-      <div className="relative mt-2 h-3 w-full overflow-hidden rounded bg-gray-100">
+      <div className="relative mt-2 h-3 w-full overflow-hidden rounded-sm bg-gray-100">
         {/* band thresholds at 3.33 and 6.66 */}
         <div className="absolute inset-y-0 left-0 bg-green-100" style={{ width: '33.3%' }} />
         <div className="absolute inset-y-0 bg-yellow-100" style={{ left: '33.3%', width: '33.3%' }} />
@@ -298,7 +298,7 @@ export default function TheraQReportClient({
                           setPhase(assigned.id, null);
                         }
                       }}
-                      className="w-full rounded border border-gray-300 px-2 py-1 text-sm"
+                      className="w-full rounded-sm border border-gray-300 px-2 py-1 text-sm"
                     >
                       <option value="">— Unassigned —</option>
                       {recordings.map((rec) => (

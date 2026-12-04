@@ -611,7 +611,7 @@ export default function AnalysisDetailsClient({
                 </div>
               </fieldset>
               {settings.artifact_mode === 'manual' && (
-                <div className="mt-3 bg-blue-50 border border-blue-200 rounded p-3">
+                <div className="mt-3 bg-blue-50 border border-blue-200 rounded-sm p-3">
                   <p className="text-sm text-blue-800">
                     Use the annotation tool in the EEG viewer below to mark artifact regions before starting analysis. Select &ldquo;Annotate&rdquo; mode, then drag across artifact regions.
                   </p>
@@ -665,7 +665,7 @@ export default function AnalysisDetailsClient({
                         updateSetting('rejection_threshold_uv', clampSetting('rejection_threshold_uv', e.target.valueAsNumber))
                       }
                       aria-describedby="rejection-threshold-help"
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white text-gray-900"
+                      className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm bg-white text-gray-900"
                     />
                     <p id="rejection-threshold-help" className="text-[11px] text-gray-500 mt-0.5">
                       Peak-to-peak ceiling per epoch after cleaning ({SETTING_LIMITS.rejection_threshold_uv.min}–{SETTING_LIMITS.rejection_threshold_uv.max})
@@ -691,7 +691,7 @@ export default function AnalysisDetailsClient({
                       onChange={(e) => updateSetting('asr_k', Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : null)}
                       onBlur={(e) => updateSetting('asr_k', clampSetting('asr_k', e.target.valueAsNumber))}
                       aria-describedby="asr-k-help"
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white text-gray-900 disabled:bg-gray-100 disabled:text-gray-500"
+                      className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm bg-white text-gray-900 disabled:bg-gray-100 disabled:text-gray-500"
                     />
                     <p id="asr-k-help" className="text-[11px] text-gray-500 mt-0.5">
                       Blank uses the profile default; lower is more aggressive ({SETTING_LIMITS.asr_k.min}–{SETTING_LIMITS.asr_k.max})
@@ -706,7 +706,7 @@ export default function AnalysisDetailsClient({
                       value={settings.line_freq}
                       onChange={(e) => updateSetting('line_freq', Number(e.target.value) === 50 ? 50 : 60)}
                       aria-describedby="line-freq-help"
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white text-gray-900"
+                      className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm bg-white text-gray-900"
                     >
                       <option value={60}>60 Hz (Americas)</option>
                       <option value={50}>50 Hz (Europe, Asia)</option>
@@ -741,7 +741,7 @@ export default function AnalysisDetailsClient({
                       value={settings.reference}
                       onChange={(e) => updateSetting('reference', e.target.value as AnalysisReference)}
                       aria-describedby="analysis-reference-help"
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white text-gray-900"
+                      className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm bg-white text-gray-900"
                     >
                       {ANALYSIS_REFERENCES.map((r) => (
                         <option key={r} value={r} disabled={r === 'linked_ears' && Boolean(linkedEarsBlocked)}>
@@ -774,7 +774,7 @@ export default function AnalysisDetailsClient({
                         }
                       }}
                       aria-describedby="recorded-reference-help"
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white text-gray-900"
+                      className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm bg-white text-gray-900"
                     >
                       <option value="auto">From the channel labels{detectedReferenceLabel ? ` (${detectedReferenceLabel})` : ''}</option>
                       {REFERENCE_KINDS.filter((k) => k !== 'unknown').map((k) => (
@@ -836,15 +836,15 @@ export default function AnalysisDetailsClient({
                     return (
                       <div key={step.label} className={`flex items-center gap-2 text-sm transition-opacity duration-500 ${pollingElapsed >= step.threshold ? 'opacity-100' : 'opacity-0'}`}>
                         {isDone ? (
-                          <svg className="h-4 w-4 text-green-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <svg className="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                           </svg>
                         ) : isActive ? (
-                          <div className="h-4 w-4 flex-shrink-0">
+                          <div className="h-4 w-4 shrink-0">
                             <div className="h-3 w-3 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
                           </div>
                         ) : (
-                          <div className="h-4 w-4 flex-shrink-0" />
+                          <div className="h-4 w-4 shrink-0" />
                         )}
                         <span className={isDone ? 'text-green-700' : isActive ? 'text-blue-800 font-medium' : 'text-blue-600'}>
                           {step.label}
@@ -871,7 +871,7 @@ export default function AnalysisDetailsClient({
                   : 'An error occurred while processing your EEG data.'}
               </p>
               {analysis.status === 'failed' && analysis.error_log && (
-                <div className="bg-white border border-red-300 rounded p-3 mt-3">
+                <div className="bg-white border border-red-300 rounded-sm p-3 mt-3">
                   <div className="text-sm text-gray-700 mb-1">Error Details:</div>
                   <pre className="text-sm text-red-800 whitespace-pre-wrap">
                     {analysis.error_log}
@@ -1118,7 +1118,7 @@ export default function AnalysisDetailsClient({
                       <dt className="text-gray-700">Removed components:</dt>
                       <dd className="flex flex-wrap gap-1">
                         {qc.ica_removed_labels.map((label, i) => (
-                          <span key={`${label}-${i}`} className="px-2 py-0.5 rounded bg-gray-100 text-gray-800 text-xs">
+                          <span key={`${label}-${i}`} className="px-2 py-0.5 rounded-sm bg-gray-100 text-gray-800 text-xs">
                             {label}
                           </span>
                         ))}

@@ -241,7 +241,7 @@ export default function SloretaSection({ analysisId, sloreta }: { analysisId: st
     setNetworkIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   const pill = (active: boolean) =>
-    `rounded px-3 py-1 text-xs font-medium ${active ? 'bg-neuro-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`;
+    `rounded-sm px-3 py-1 text-xs font-medium ${active ? 'bg-neuro-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`;
 
   const epochs = sloreta.conditions.map((c) => `${sloreta.epochs_used[c] ?? 0} ${c.toUpperCase()}`).join(' / ');
   const frameRejected = timelapse && frames ? isRejected(frames, frameIdx) : false;
@@ -251,7 +251,7 @@ export default function SloretaSection({ analysisId, sloreta }: { analysisId: st
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-        <span className="mt-0.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">Beta</span>
+        <span className="mt-0.5 rounded-sm bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">Beta</span>
         <p>
           Computed only from cleaned EEG: windows overlapping data the artifact pipeline rejected are marked and never
           localized; condition averages use {epochs} kept {sloreta.epoch_sec} s epochs. <strong>Template head model</strong>{' '}
@@ -295,7 +295,7 @@ export default function SloretaSection({ analysisId, sloreta }: { analysisId: st
         <select
           value={band}
           onChange={(e) => setBand(e.target.value as BandName)}
-          className="rounded border border-gray-300 px-2 py-1 text-sm"
+          className="rounded-sm border border-gray-300 px-2 py-1 text-sm"
         >
           {sloreta.bands.map((b) => (
             <option key={b.name} value={b.name}>
@@ -347,7 +347,7 @@ export default function SloretaSection({ analysisId, sloreta }: { analysisId: st
           {timelapse && (
             <div className="flex h-5 items-center gap-3 text-xs">
               {frameRejected && (
-                <span className="rounded bg-red-100 px-2 py-0.5 font-medium text-red-700">
+                <span className="rounded-sm bg-red-100 px-2 py-0.5 font-medium text-red-700">
                   Window rejected as artifact — showing the neighbouring clean windows
                 </span>
               )}
@@ -401,7 +401,7 @@ export default function SloretaSection({ analysisId, sloreta }: { analysisId: st
           <div className="flex flex-col items-center gap-1 text-xs text-gray-600">
             <div className="flex items-center gap-2">
               <span className="text-[10px] text-gray-500">{formatSourceValue(scale.min)}</span>
-              <div className="h-2.5 w-52 rounded-sm border border-gray-300" style={{ background: SLORETA_GRADIENT_CSS }} />
+              <div className="h-2.5 w-52 rounded-xs border border-gray-300" style={{ background: SLORETA_GRADIENT_CSS }} />
               <span className="text-[10px] text-gray-500">{formatSourceValue(scale.max)}</span>
               <span className="ml-1 text-[10px] text-gray-500">
                 standardized current density (dimensionless){timelapse && !autoscale ? ', fixed across the recording (98th percentile of window peaks)' : ''}

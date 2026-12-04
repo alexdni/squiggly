@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 function Unavailable() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-gradient-to-b from-neuro-light to-white">
+    <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-linear-to-b from-neuro-light to-white">
       <div className="max-w-md w-full bg-white shadow-lg rounded-lg p-8 space-y-4 text-center">
         <h1 className="text-xl font-semibold text-neuro-dark">
           Authorization request unavailable
@@ -58,7 +58,7 @@ export default async function ConsentPage(
   const clientName = data.client.client_name || 'An app';
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-gradient-to-b from-neuro-light to-white">
+    <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-linear-to-b from-neuro-light to-white">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
           <h1 className="flex justify-center mb-4">
@@ -68,7 +68,7 @@ export default async function ConsentPage(
 
         <div className="bg-white shadow-lg rounded-lg p-8 space-y-6">
           {decisionFailed && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-sm">
               Your decision could not be recorded. Try again, or return to the
               app and start connecting again.
             </div>

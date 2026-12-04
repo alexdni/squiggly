@@ -82,7 +82,7 @@ export default function FileUploadZone({
         className={`
           relative border-2 border-dashed rounded-lg p-12 text-center transition-all
           ${isDragging
-            ? 'border-neuro-primary bg-neuro-primary bg-opacity-5'
+            ? 'border-neuro-primary bg-neuro-primary/5'
             : 'border-gray-300 hover:border-neuro-primary'
           }
           ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
@@ -135,10 +135,10 @@ export default function FileUploadZone({
       </div>
 
       {error && (
-        <div className="mt-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+        <div className="mt-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-sm">
           <div className="flex items-start">
             <svg
-              className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5"
+              className="w-5 h-5 mr-2 shrink-0 mt-0.5"
               fill="currentColor"
               viewBox="0 0 20 20"
             >
@@ -154,7 +154,7 @@ export default function FileUploadZone({
       )}
 
       {selectedFile && !error && (
-        <div className="mt-4 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded">
+        <div className="mt-4 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-sm">
           <div className="flex items-center">
             <svg
               className="w-5 h-5 mr-2"

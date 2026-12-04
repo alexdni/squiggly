@@ -427,7 +427,7 @@ export default function EEGViewer({
                 type="checkbox"
                 checked={showOriginal}
                 onChange={(e) => setShowOriginal(e.target.checked)}
-                className="rounded"
+                className="rounded-sm"
               />
               Show original (noisy) signal
             </label>
@@ -479,7 +479,7 @@ export default function EEGViewer({
           value={montage}
           onChange={(e) => setMontage(e.target.value as Montage)}
           aria-describedby="eeg-montage-help"
-          className="border border-gray-300 rounded px-2 py-1 text-sm bg-white text-gray-900"
+          className="border border-gray-300 rounded-sm px-2 py-1 text-sm bg-white text-gray-900"
         >
           {MONTAGE_GROUPS.map((group) => (
             <optgroup key={group.label} label={group.label}>
@@ -531,7 +531,7 @@ export default function EEGViewer({
                   type="checkbox"
                   checked={showRejectedEpochs}
                   onChange={(e) => setShowRejectedEpochs(e.target.checked)}
-                  className="rounded"
+                  className="rounded-sm"
                 />
                 <span className="text-gray-700">
                   Show rejected epochs
@@ -552,7 +552,7 @@ export default function EEGViewer({
                     setShowDetectedEvents(e.target.checked);
                     if (!e.target.checked) setSelectedBandId(null);
                   }}
-                  className="rounded"
+                  className="rounded-sm"
                 />
                 <span className="text-gray-700">Show detected events</span>
               </label>

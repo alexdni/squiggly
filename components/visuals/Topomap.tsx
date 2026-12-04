@@ -166,7 +166,7 @@ export function ColorLegend({
   return (
     <div className={`w-full ${className}`}>
       <div
-        className="h-2.5 w-full rounded-sm border border-gray-300"
+        className="h-2.5 w-full rounded-xs border border-gray-300"
         style={{ background: cssGradient(colormap) }}
         aria-hidden="true"
       />

@@ -296,7 +296,7 @@ export default function UploadPage() {
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
               <div className="flex items-start">
                 <svg
-                  className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5"
+                  className="w-5 h-5 mr-2 shrink-0 mt-0.5"
                   fill="currentColor"
                   viewBox="0 0 20 20"
                 >

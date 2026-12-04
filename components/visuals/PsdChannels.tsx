@@ -246,7 +246,7 @@ export default function PsdChannels({ psd, alphaPeak, periodic, fileStem = 'psd'
                 on ? 'border-gray-400 bg-white text-gray-900' : 'border-gray-200 bg-gray-50 text-gray-400'
               }`}
             >
-              <span className="inline-block w-3 h-3 rounded-sm" style={{ backgroundColor: on ? color : '#d1d5db' }} />
+              <span className="inline-block w-3 h-3 rounded-xs" style={{ backgroundColor: on ? color : '#d1d5db' }} />
               {trace}
             </button>
           );

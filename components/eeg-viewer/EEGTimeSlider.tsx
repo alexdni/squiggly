@@ -30,7 +30,7 @@ export default function EEGTimeSlider({
       <button
         onClick={handlePrev}
         disabled={currentStart <= 0}
-        className="px-3 py-1 bg-neuro-primary text-white rounded text-sm disabled:opacity-50 hover:bg-neuro-accent transition-colors"
+        className="px-3 py-1 bg-neuro-primary text-white rounded-sm text-sm disabled:opacity-50 hover:bg-neuro-accent transition-colors"
       >
         Prev
       </button>
@@ -48,7 +48,7 @@ export default function EEGTimeSlider({
       <button
         onClick={handleNext}
         disabled={currentStart + windowDuration >= totalDuration}
-        className="px-3 py-1 bg-neuro-primary text-white rounded text-sm disabled:opacity-50 hover:bg-neuro-accent transition-colors"
+        className="px-3 py-1 bg-neuro-primary text-white rounded-sm text-sm disabled:opacity-50 hover:bg-neuro-accent transition-colors"
       >
         Next
       </button>

@@ -218,9 +218,9 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
         </div>
 
         {/* Disclaimer */}
-        <div className="mt-8 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded">
+        <div className="mt-8 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-sm">
           <div className="flex">
-            <div className="flex-shrink-0">
+            <div className="shrink-0">
               <svg
                 className="h-5 w-5 text-yellow-400"
                 viewBox="0 0 20 20"

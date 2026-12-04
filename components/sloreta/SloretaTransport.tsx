@@ -117,7 +117,7 @@ export default function SloretaTransport({
         <select
           value={speed}
           onChange={(e) => onSpeed(Number(e.target.value))}
-          className="rounded border border-gray-300 px-1 py-0.5 text-xs"
+          className="rounded-sm border border-gray-300 px-1 py-0.5 text-xs"
           aria-label="Playback speed"
         >
           {speeds.map((s) => (
@@ -131,7 +131,7 @@ export default function SloretaTransport({
       <svg
         viewBox={`0 0 100 ${TRACK_HEIGHT}`}
         preserveAspectRatio="none"
-        className="mt-1 block w-full rounded bg-gray-50"
+        className="mt-1 block w-full rounded-sm bg-gray-50"
         style={{ height: TRACK_HEIGHT }}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
@@ -165,7 +165,7 @@ export default function SloretaTransport({
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
         {segments.map((s) => (
           <span key={s.label} className="flex items-center gap-1">
-            <span className="inline-block h-2 w-3 rounded-sm" style={{ background: s.color, opacity: 0.35 }} />
+            <span className="inline-block h-2 w-3 rounded-xs" style={{ background: s.color, opacity: 0.35 }} />
             {s.label}
           </span>
         ))}
@@ -180,7 +180,7 @@ export default function SloretaTransport({
         ))}
         {nRejected > 0 && (
           <span className="flex items-center gap-1">
-            <span className="inline-block h-2 w-3 rounded-sm bg-red-600 opacity-40" />
+            <span className="inline-block h-2 w-3 rounded-xs bg-red-600 opacity-40" />
             {nRejected} of {frameCount} windows rejected as artifact
           </span>
         )}

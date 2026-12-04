@@ -34,7 +34,7 @@ export default function LegacyOrLive({ results, visual, layout = 'stack', childr
   if (!Array.isArray(visual)) {
     if (!hasLegacyVisual(results, visual.key)) return <>{children}</>;
     return (
-      <div className="bg-white rounded border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-sm border border-gray-200 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={results!.visuals![visual.key]} alt={visual.alt} className="w-full h-auto" />
       </div>
@@ -50,7 +50,7 @@ export default function LegacyOrLive({ results, visual, layout = 'stack', childr
           <h3 className={`text-lg font-semibold text-gray-900 mb-3 ${layout === 'pair' ? 'text-center' : ''}`}>
             {p.title}
           </h3>
-          <div className="bg-white rounded border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-sm border border-gray-200 overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={results!.visuals![p.key]} alt={p.alt} className="w-full h-auto" />
           </div>

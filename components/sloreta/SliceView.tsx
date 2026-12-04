@@ -140,7 +140,7 @@ function SlicePanel({
         width={PANEL}
         height={PANEL}
         onClick={handleClick}
-        className="w-full h-auto rounded border border-slate-700"
+        className="w-full h-auto rounded-sm border border-slate-700"
         // CSS interpolation of the upscale would put the false spatial precision back.
         style={{ imageRendering: 'pixelated', cursor: onPick ? 'crosshair' : 'default' }}
       />

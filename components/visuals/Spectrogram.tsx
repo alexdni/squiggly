@@ -209,7 +209,7 @@ export default function SpectrogramGrid({ spectrograms, condition, channels, ana
             value=""
             onChange={(e) => add(e.target.value)}
             aria-label="Add a channel"
-            className="rounded border border-gray-300 px-2 py-1 text-sm text-gray-900"
+            className="rounded-sm border border-gray-300 px-2 py-1 text-sm text-gray-900"
           >
             <option value="">+ Add channel</option>
             {addable.map((ch) => (

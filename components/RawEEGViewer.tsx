@@ -411,7 +411,7 @@ export default function RawEEGViewer({
                 start: parseFloat(e.target.value),
               }))
             }
-            className="border border-gray-300 rounded px-2 py-1 w-20 text-gray-900 bg-white"
+            className="border border-gray-300 rounded-sm px-2 py-1 w-20 text-gray-900 bg-white"
           />
           <span className="text-sm text-gray-900 font-medium">Start (s)</span>
 
@@ -427,7 +427,7 @@ export default function RawEEGViewer({
                 duration: parseFloat(e.target.value),
               }))
             }
-            className="border border-gray-300 rounded px-2 py-1 w-20 text-gray-900 bg-white"
+            className="border border-gray-300 rounded-sm px-2 py-1 w-20 text-gray-900 bg-white"
           />
           <span className="text-sm text-gray-900 font-medium">Duration (s)</span>
         </div>
@@ -441,7 +441,7 @@ export default function RawEEGViewer({
               }))
             }
             disabled={timeWindow.start === 0}
-            className="px-3 py-1 bg-neuro-primary text-white rounded text-sm disabled:opacity-50"
+            className="px-3 py-1 bg-neuro-primary text-white rounded-sm text-sm disabled:opacity-50"
           >
             ← Previous
           </button>
@@ -456,7 +456,7 @@ export default function RawEEGViewer({
               }))
             }
             disabled={timeWindow.start + timeWindow.duration >= maxTime}
-            className="px-3 py-1 bg-neuro-primary text-white rounded text-sm disabled:opacity-50"
+            className="px-3 py-1 bg-neuro-primary text-white rounded-sm text-sm disabled:opacity-50"
           >
             Next →
           </button>
@@ -487,7 +487,7 @@ export default function RawEEGViewer({
 
           <button
             onClick={() => setDisplayGraph(!displayGraph)}
-            className="ml-4 px-3 py-1 bg-neuro-primary text-white rounded text-sm"
+            className="ml-4 px-3 py-1 bg-neuro-primary text-white rounded-sm text-sm"
           >
             {displayGraph ? 'Hide Graph' : 'Show Graph'}
           </button>

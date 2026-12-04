@@ -59,7 +59,7 @@ export default function EventList({
                 {showHandling && <span className="text-gray-600">{eventHandlingText(e)}</span>}
               </div>
               {evidenceItems(e.evidence).length > 0 && (
-                <div className="text-gray-500 mt-0.5 break-words">{evidenceItems(e.evidence).join(' · ')}</div>
+                <div className="text-gray-500 mt-0.5 wrap-break-word">{evidenceItems(e.evidence).join(' · ')}</div>
               )}
             </div>
             <EventReviewControls event={e} review={review} />

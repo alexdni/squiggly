@@ -181,7 +181,7 @@ export default function ConnectivityHead({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
         {!hideSlider && <ThresholdSlider value={threshold} onChange={setThreshold} measure={measure} />}
-        <ColorLegend className="w-full max-w-[14rem]" scale={scale} colormap={coolwarm} label={measureLabel(measure)} />
+        <ColorLegend className="w-full max-w-56" scale={scale} colormap={coolwarm} label={measureLabel(measure)} />
       </div>
       {conditions.map((c) => {
         const nEpochs = measure === 'wpli' ? undefined : coherenceOf(connectivity?.[c], measure)?.n_epochs;

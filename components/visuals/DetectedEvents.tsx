@@ -115,7 +115,7 @@ export function DetectedEventsCard({
       {(pendingDismissals || restored > 0) && (
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           {pendingDismissals && (
-            <span className="text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5" role="status">
+            <span className="text-amber-800 bg-amber-50 border border-amber-200 rounded-sm px-2 py-0.5" role="status">
               {REANALYZE_HINT}
             </span>
           )}
@@ -192,7 +192,7 @@ function EventGroupRow({
           <span className="md:hidden text-gray-500">Time: </span>
           {formatSeconds(group.coveredSec)}
         </span>
-        <span className="text-gray-700 break-words col-span-2 md:col-span-1">{groupChannelsText(group)}</span>
+        <span className="text-gray-700 wrap-break-word col-span-2 md:col-span-1">{groupChannelsText(group)}</span>
         <span className="text-gray-700 col-span-2 md:col-span-1">{group.handlings.join('; ')}</span>
       </button>
       {open && (

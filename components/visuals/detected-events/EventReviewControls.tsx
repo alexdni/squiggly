@@ -37,7 +37,7 @@ export default function EventReviewControls({
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {decision && (
           <span
-            className={`px-1.5 py-0.5 rounded border text-[11px] font-medium ${DECISION_STYLE[decision]}`}
+            className={`px-1.5 py-0.5 rounded-sm border text-[11px] font-medium ${DECISION_STYLE[decision]}`}
             data-decision={decision}
           >
             {decision === 'confirmed' ? 'Confirmed' : 'Dismissed'}

@@ -281,7 +281,7 @@ export default function UsageDashboardClient({ adminId }: { adminId: string }) {
         </div>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-sm">
             Could not load usage: {error}
           </div>
         )}
@@ -366,7 +366,7 @@ export default function UsageDashboardClient({ adminId }: { adminId: string }) {
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Search email"
-                      className="border border-gray-300 rounded px-2 py-1 text-sm text-gray-900"
+                      className="border border-gray-300 rounded-sm px-2 py-1 text-sm text-gray-900"
                     />
                   }
                 >
@@ -454,7 +454,7 @@ function Card({
   return (
     <section className="bg-white rounded-lg shadow-md p-5">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-        <div className="min-w-[12rem] flex-1">
+        <div className="min-w-48 flex-1">
           <h2 className="text-base font-semibold text-neuro-dark">{title}</h2>
           {note && <p className="text-xs text-gray-600 mt-0.5">{note}</p>}
         </div>
@@ -523,7 +523,7 @@ function Heatmap({ grid }: { grid: number[][] }) {
               <div
                 key={h}
                 title={`${WEEKDAYS[d]} ${h}:00–${h + 1}:00 · ${v} account-hour${v === 1 ? '' : 's'}`}
-                className="h-[22px] rounded-sm"
+                className="h-[22px] rounded-xs"
                 style={{
                   backgroundColor: v === 0 ? '#f3f4f6' : `rgba(119, 61, 255, ${0.15 + 0.85 * (v / max)})`,
                 }}
@@ -537,7 +537,7 @@ function Heatmap({ grid }: { grid: number[][] }) {
         {[0, 0.25, 0.5, 0.75, 1].map((f) => (
           <span
             key={f}
-            className="inline-block w-4 h-3 rounded-sm"
+            className="inline-block w-4 h-3 rounded-xs"
             style={{ backgroundColor: f === 0 ? '#f3f4f6' : `rgba(119, 61, 255, ${0.15 + 0.85 * f})` }}
           />
         ))}

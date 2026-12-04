@@ -609,7 +609,7 @@ function ConditionBadge({ summary }: { summary: 'EO' | 'EC' | 'EO+EC' | null }) 
   const title = summary === 'EO' ? 'Eyes open' : summary === 'EC' ? 'Eyes closed' : 'Eyes open and eyes closed segments';
   const tone = summary === 'EC' ? 'bg-indigo-50 text-indigo-800 border-indigo-200' : summary === 'EO' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-green-50 text-green-800 border-green-200';
   return (
-    <span className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold ${tone}`} title={title}>
+    <span className={`inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-semibold ${tone}`} title={title}>
       {summary}
     </span>
   );

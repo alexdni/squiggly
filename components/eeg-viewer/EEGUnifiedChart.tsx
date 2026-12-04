@@ -430,7 +430,7 @@ export default function EEGUnifiedChart({
       role={onPan ? 'group' : undefined}
       aria-label={onPan ? 'EEG traces. Arrow keys, Page Up/Down, Home and End scroll through time.' : undefined}
       onKeyDown={handleKeyDown}
-      className="focus:outline-none focus-visible:ring-2 focus-visible:ring-neuro-primary rounded"
+      className="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-neuro-primary rounded-sm"
       style={{
         height: `${chartHeight}px`,
         cursor: isAnnotateMode ? 'crosshair' : !onPan ? 'default' : isPanning ? 'grabbing' : 'grab',
