@@ -3,7 +3,10 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import SquigglyLogo from '@/components/SquigglyLogo';
+import ThemeToggle from '@/components/ThemeToggle';
+import { channelLabel, formatBytes, formatHours, type DashboardSummary, type UsageStats } from '@/lib/dashboard-summary';
 
 interface DashboardClientProps {
   user: { id: string; email: string };
@@ -39,6 +42,58 @@ interface Project {
   owner_id: string;
 }
 
+const CARD = 'bg-white dark:bg-night-900 rounded-lg shadow-md dark:shadow-none dark:ring-1 dark:ring-night-700';
+const HEADING = 'text-neuro-dark dark:text-white';
+const BODY = 'text-gray-800 dark:text-gray-300';
+const MUTED = 'text-gray-700 dark:text-gray-400';
+const LINK = 'text-neuro-primary dark:text-neuro-glow';
+
+/** One figure of the account summary. */
+function StatTile({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="rounded-lg border border-gray-200 dark:border-night-700 bg-white dark:bg-night-900 p-4">
+      <dt className={`text-xs font-medium uppercase tracking-wide ${MUTED}`}>{label}</dt>
+      <dd className={`mt-1 text-2xl font-bold tabular-nums ${HEADING}`}>{value}</dd>
+      {note && <dd className={`mt-0.5 text-xs ${MUTED}`}>{note}</dd>}
+    </div>
+  );
+}
+
+const STATUS_STYLE = {
+  analyzed: 'bg-green-50 text-green-800 dark:bg-green-400/10 dark:text-green-300',
+  failed: 'bg-red-50 text-red-800 dark:bg-red-400/10 dark:text-red-300',
+  inProgress: 'bg-blue-50 text-blue-800 dark:bg-blue-400/10 dark:text-blue-300',
+  notAnalyzed: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300',
+} as const;
+const STATUS_LABEL = { analyzed: 'analyzed', failed: 'failed', inProgress: 'in progress', notAnalyzed: 'not analyzed' } as const;
+const STATUS_MARK = { analyzed: '✓', failed: '✕', inProgress: '…', notAnalyzed: '○' } as const;
+
+/** Session count, channel count and analysis outcomes of one project, for its card. */
+function ProjectStats({ stats }: { stats: UsageStats | undefined }) {
+  if (!stats) return <div className="mb-4 h-12" aria-hidden="true" />;
+  if (stats.sessions === 0) return <p className={`mb-4 text-sm ${MUTED}`}>No files yet</p>;
+  const channels = channelLabel(stats.channels);
+  return (
+    <div className="mb-4">
+      <p className={`text-sm ${BODY}`}>
+        <span className="font-semibold tabular-nums">{stats.sessions}</span> file{stats.sessions === 1 ? '' : 's'}
+        {channels && <> · {channels}</>}
+        {stats.durationSeconds > 0 && <> · {formatHours(stats.durationSeconds)}</>}
+      </p>
+      <ul className="mt-2 flex flex-wrap gap-1.5">
+        {(['analyzed', 'failed', 'inProgress', 'notAnalyzed'] as const)
+          .filter((key) => stats[key] > 0)
+          .map((key) => (
+            <li key={key} className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${STATUS_STYLE[key]}`}>
+              <span aria-hidden="true">{STATUS_MARK[key]} </span>
+              {stats[key]} {STATUS_LABEL[key]}
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function DashboardClient({ user, isAdmin }: DashboardClientProps) {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -46,9 +101,12 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
   const [shared, setShared] = useState<SharedSession[]>([]);
   const [sharedProjects, setSharedProjects] = useState<SharedProject[]>([]);
   const [shareUnavailable, setShareUnavailable] = useState(false);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
 
   useEffect(() => {
     fetchProjects();
+    fetchSummary();
     if (process.env.NEXT_PUBLIC_AUTH_MODE !== 'local') fetchShared();
     // Set by a share link that is gone or was sent to another address
     setShareUnavailable(new URLSearchParams(window.location.search).get('shared') === 'unavailable');
@@ -67,6 +125,17 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
       }
     } catch (error) {
       console.error('Error fetching shared sessions:', error);
+    }
+  };
+
+  const fetchSummary = async () => {
+    try {
+      const response = await fetch('/api/dashboard/summary');
+      if (!response.ok) throw new Error('Failed to fetch summary');
+      setSummary(await response.json());
+    } catch (error) {
+      console.error('Error fetching summary:', error);
+      setSummaryFailed(true);
     }
   };
 
@@ -89,33 +158,47 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
     router.refresh();
   };
 
+  const totals = summary?.totals;
+  const channelMix = totals
+    ? Object.entries(totals.channels)
+        .sort((a, b) => b[1] - a[1])
+        .map(([count, files]) => `${count} ch (${files})`)
+        .join(', ')
+    : '';
+
   return (
-    <main className="min-h-screen bg-neuro-light">
-      <nav className="bg-white border-b border-gray-200">
+    <main className="min-h-screen bg-neuro-light dark:bg-night-950">
+      <nav className="bg-white dark:bg-night-900 border-b border-gray-200 dark:border-night-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
               <h1>
-                <SquigglyLogo />
+                <SquigglyLogo className="dark:hidden" />
+                {/* The wordmark is dark ink, so on dark surfaces the symbol is paired with light text */}
+                <span className="hidden dark:flex items-center gap-2">
+                  <Image src="/squiggly-symbol.png" alt="" width={72} height={20} priority />
+                  <span className="text-2xl font-bold tracking-tight text-white">Squiggly</span>
+                </span>
               </h1>
             </div>
             <div className="flex items-center gap-4">
-              <div className="text-sm text-gray-800">
+              <div className={`hidden md:block text-sm ${BODY}`}>
                 {user.email}
               </div>
               {isAdmin && (
-                <Link href="/admin" className="text-sm text-neuro-primary hover:underline">
+                <Link href="/admin" className={`text-sm hover:underline ${LINK}`}>
                   Usage
                 </Link>
               )}
               {process.env.NEXT_PUBLIC_AUTH_MODE !== 'local' && (
                 <Link
                   href="/settings/connected-apps"
-                  className="text-sm text-neuro-primary hover:underline"
+                  className={`text-sm hover:underline ${LINK}`}
                 >
                   Connected apps
                 </Link>
               )}
+              <ThemeToggle />
               <button
                 onClick={handleSignOut}
                 className="bg-neuro-primary text-white px-4 py-2 rounded-lg hover:bg-neuro-accent transition-colors"
@@ -129,61 +212,95 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Hero Section */}
-        <div className="mb-8 bg-white rounded-lg shadow-md p-8">
-          <h2 className="text-3xl font-bold text-neuro-dark mb-4">
+        <div className={`mb-8 p-8 ${CARD}`}>
+          <h2 className={`text-3xl font-bold mb-4 ${HEADING}`}>
             Welcome to Squiggly
           </h2>
-          <p className="text-gray-800 text-lg mb-6">
+          <p className={`text-lg mb-6 ${BODY}`}>
             An open-source EEG assessment platform for analyzing 19-channel EEG recordings
           </p>
 
           {/* How it works */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <div className="text-center p-4 bg-neuro-light rounded-lg">
-              <div className="text-3xl mb-2">📁</div>
-              <h3 className="font-semibold text-neuro-dark mb-1">1. Create Project</h3>
-              <p className="text-sm text-gray-700">Organize your EEG recordings</p>
-            </div>
-            <div className="text-center p-4 bg-neuro-light rounded-lg">
-              <div className="text-3xl mb-2">⬆️</div>
-              <h3 className="font-semibold text-neuro-dark mb-1">2. Upload EDF</h3>
-              <p className="text-sm text-gray-700">19-channel EEG files</p>
-            </div>
-            <div className="text-center p-4 bg-neuro-light rounded-lg">
-              <div className="text-3xl mb-2">🧠</div>
-              <h3 className="font-semibold text-neuro-dark mb-1">3. Analyze</h3>
-              <p className="text-sm text-gray-700">Automated signal processing</p>
-            </div>
-            <div className="text-center p-4 bg-neuro-light rounded-lg">
-              <div className="text-3xl mb-2">📊</div>
-              <h3 className="font-semibold text-neuro-dark mb-1">4. Review</h3>
-              <p className="text-sm text-gray-700">Interactive visualizations</p>
-            </div>
+            {[
+              ['📁', '1. Create Project', 'Organize your EEG recordings'],
+              ['⬆️', '2. Upload EDF', '19-channel EEG files'],
+              ['🧠', '3. Analyze', 'Automated signal processing'],
+              ['📊', '4. Review', 'Interactive visualizations'],
+            ].map(([icon, title, text]) => (
+              <div key={title} className="text-center p-4 bg-neuro-light dark:bg-night-800 rounded-lg">
+                <div className="text-3xl mb-2" aria-hidden="true">{icon}</div>
+                <h3 className={`font-semibold mb-1 ${HEADING}`}>{title}</h3>
+                <p className={`text-sm ${MUTED}`}>{text}</p>
+              </div>
+            ))}
           </div>
 
           {/* Features */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-3 border border-gray-200 rounded-lg">
-              <h4 className="font-semibold text-neuro-dark mb-1">Band Power Analysis</h4>
-              <p className="text-sm text-gray-700">Delta, theta, alpha, beta, gamma bands</p>
-            </div>
-            <div className="p-3 border border-gray-200 rounded-lg">
-              <h4 className="font-semibold text-neuro-dark mb-1">Coherence & Connectivity</h4>
-              <p className="text-sm text-gray-700">Inter-hemispheric coherence analysis</p>
-            </div>
-            <div className="p-3 border border-gray-200 rounded-lg">
-              <h4 className="font-semibold text-neuro-dark mb-1">Asymmetry & Ratios</h4>
-              <p className="text-sm text-gray-700">Hemispheric asymmetry indices</p>
-            </div>
+            {[
+              ['Band Power Analysis', 'Delta, theta, alpha, beta, gamma bands'],
+              ['Coherence & Connectivity', 'Inter-hemispheric coherence analysis'],
+              ['Asymmetry & Ratios', 'Hemispheric asymmetry indices'],
+            ].map(([title, text]) => (
+              <div key={title} className="p-3 border border-gray-200 dark:border-night-700 rounded-lg">
+                <h4 className={`font-semibold mb-1 ${HEADING}`}>{title}</h4>
+                <p className={`text-sm ${MUTED}`}>{text}</p>
+              </div>
+            ))}
           </div>
         </div>
+
+        {/* Account usage */}
+        <section className="mb-8" aria-labelledby="usage-heading">
+          <div className="mb-4">
+            <h3 id="usage-heading" className={`text-2xl font-bold ${HEADING}`}>
+              Your usage
+            </h3>
+            <p className={`mt-1 ${BODY}`}>Across all the projects you own</p>
+          </div>
+          {summaryFailed ? (
+            <p className={`text-sm ${MUTED}`} role="alert">The usage summary could not be loaded. Reload the page to try again.</p>
+          ) : !totals ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4" aria-busy="true" aria-label="Loading usage summary">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="h-[92px] rounded-lg border border-gray-200 dark:border-night-700 bg-white dark:bg-night-900 animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <>
+              <dl className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                <StatTile label="Projects" value={totals.projects.toLocaleString()} />
+                <StatTile label="Files" value={totals.sessions.toLocaleString()} />
+                <StatTile
+                  label="Analyzed"
+                  value={totals.analyzed.toLocaleString()}
+                  note={totals.sessions > 0 ? `${Math.round((totals.analyzed / totals.sessions) * 100)}% of files` : undefined}
+                />
+                <StatTile
+                  label="Failed"
+                  value={totals.failed.toLocaleString()}
+                  note={totals.failed > 0 ? 'Open the project to retry' : undefined}
+                />
+                <StatTile label="Recording time" value={formatHours(totals.durationSeconds)} />
+                <StatTile label="Storage" value={formatBytes(totals.bytes)} note="Uploaded files" />
+              </dl>
+              {totals.sessions > 0 && (
+                <p className={`mt-3 text-sm ${MUTED}`}>
+                  {totals.inProgress.toLocaleString()} in progress · {totals.notAnalyzed.toLocaleString()} not analyzed
+                  {channelMix && <> · Channel counts: {channelMix}</>}
+                </p>
+              )}
+            </>
+          )}
+        </section>
 
         {/* Projects Section */}
         <div className="mb-8">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h3 className="text-2xl font-bold text-neuro-dark">Your Projects</h3>
-              <p className="text-gray-800 mt-1">
+              <h3 className={`text-2xl font-bold ${HEADING}`}>Your Projects</h3>
+              <p className={`mt-1 ${BODY}`}>
                 {projects.length === 0
                   ? 'Create your first project to get started'
                   : `${projects.length} project${projects.length === 1 ? '' : 's'}`}
@@ -200,10 +317,10 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
           {isLoading ? (
             <div className="text-center py-12">
               <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-neuro-primary"></div>
-              <p className="mt-4 text-gray-800">Loading projects...</p>
+              <p className={`mt-4 ${BODY}`}>Loading projects...</p>
             </div>
           ) : projects.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-lg shadow-md">
+            <div className={`text-center py-12 ${CARD}`}>
               <svg
                 className="mx-auto h-12 w-12 text-gray-400"
                 fill="none"
@@ -217,10 +334,10 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
                   d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
                 />
               </svg>
-              <h3 className="mt-4 text-lg font-medium text-gray-900">
+              <h3 className={`mt-4 text-lg font-medium ${HEADING}`}>
                 No projects yet
               </h3>
-              <p className="mt-2 text-gray-800">
+              <p className={`mt-2 ${BODY}`}>
                 Create your first project to start analyzing EEG recordings
               </p>
               <button
@@ -233,28 +350,29 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {projects.map((project) => (
-                <div
+                <Link
                   key={project.id}
-                  className="bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-neuro-primary"
-                  onClick={() => router.push(`/projects/${project.id}`)}
+                  href={`/projects/${project.id}`}
+                  className={`flex flex-col p-6 hover:shadow-lg dark:hover:ring-neuro-glow/60 transition-shadow border-l-4 border-neuro-primary ${CARD}`}
                 >
-                  <h3 className="text-xl font-semibold text-neuro-dark mb-2">
+                  <h3 className={`text-xl font-semibold mb-2 break-words ${HEADING}`}>
                     {project.name}
                   </h3>
                   {project.description && (
-                    <p className="text-gray-800 text-sm mb-4">
+                    <p className={`text-sm mb-3 ${BODY}`}>
                       {project.description}
                     </p>
                   )}
-                  <div className="flex justify-between items-center">
-                    <div className="text-xs text-gray-700">
-                      Created {new Date(project.created_at).toLocaleDateString()}
+                  <div className="mt-auto">
+                    {!summaryFailed && <ProjectStats stats={summary?.projects[project.id]} />}
+                    <div className="flex justify-between items-center">
+                      <div className={`text-xs ${MUTED}`}>
+                        Created {new Date(project.created_at).toLocaleDateString()}
+                      </div>
+                      <span className={`text-sm font-medium ${LINK}`}>Open →</span>
                     </div>
-                    <button className="text-neuro-primary hover:text-neuro-accent text-sm font-medium">
-                      Open →
-                    </button>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -264,17 +382,17 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
         {(shared.length > 0 || sharedProjects.length > 0 || shareUnavailable) && (
           <section id="shared-with-me" className="mb-8 scroll-mt-6" aria-labelledby="shared-with-me-heading">
             <div className="mb-6">
-              <h3 id="shared-with-me-heading" className="text-2xl font-bold text-neuro-dark">
+              <h3 id="shared-with-me-heading" className={`text-2xl font-bold ${HEADING}`}>
                 Shared with me
               </h3>
-              <p className="text-gray-800 mt-1">
+              <p className={`mt-1 ${BODY}`}>
                 {shared.length + sharedProjects.length === 0
                   ? 'Nothing is shared with this account'
                   : 'Projects and sessions other people have shared with you. View only.'}
               </p>
             </div>
             {shareUnavailable && (
-              <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
+              <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200" role="alert">
                 That shared session is not available to this account ({user.email}). It may have been shared with a
                 different email address, or the person who shared it has removed it.
               </div>
@@ -285,16 +403,16 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
                   <Link
                     key={p.share_id}
                     href={`/shared/projects/${p.project_id}`}
-                    className="block bg-white rounded-lg shadow-md p-6 border-l-4 border-neuro-primary hover:shadow-lg transition-shadow"
+                    className={`block p-6 border-l-4 border-neuro-primary hover:shadow-lg transition-shadow ${CARD}`}
                   >
-                    <div className="text-xs font-semibold uppercase tracking-wide text-neuro-primary mb-1">Project</div>
-                    <h4 className="text-lg font-semibold text-neuro-dark mb-2 break-words">{p.name}</h4>
-                    <p className="text-sm text-gray-800 mb-4 break-all">
+                    <div className={`text-xs font-semibold uppercase tracking-wide mb-1 ${LINK}`}>Project</div>
+                    <h4 className={`text-lg font-semibold mb-2 break-words ${HEADING}`}>{p.name}</h4>
+                    <p className={`text-sm mb-4 break-all ${BODY}`}>
                       {p.session_count} session{p.session_count === 1 ? '' : 's'} · Shared by {p.shared_by}
                     </p>
                     <div className="flex justify-between items-center">
-                      <div className="text-xs text-gray-700">Shared {new Date(p.shared_at).toLocaleDateString()}</div>
-                      <span className="text-sm font-medium text-neuro-primary">Open →</span>
+                      <div className={`text-xs ${MUTED}`}>Shared {new Date(p.shared_at).toLocaleDateString()}</div>
+                      <span className={`text-sm font-medium ${LINK}`}>Open →</span>
                     </div>
                   </Link>
                 ))}
@@ -302,20 +420,20 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
                   const ready = s.analysis?.status === 'completed';
                   const card = (
                     <>
-                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">Session</div>
-                      <h4 className="text-lg font-semibold text-neuro-dark mb-2 break-all">{s.filename}</h4>
-                      <p className="text-sm text-gray-800 mb-4 break-all">Shared by {s.shared_by}</p>
+                      <div className={`text-xs font-semibold uppercase tracking-wide mb-1 ${MUTED}`}>Session</div>
+                      <h4 className={`text-lg font-semibold mb-2 break-all ${HEADING}`}>{s.filename}</h4>
+                      <p className={`text-sm mb-4 break-all ${BODY}`}>Shared by {s.shared_by}</p>
                       <div className="flex justify-between items-center">
-                        <div className="text-xs text-gray-700">
+                        <div className={`text-xs ${MUTED}`}>
                           Shared {new Date(s.shared_at).toLocaleDateString()}
                         </div>
-                        <span className={`text-sm font-medium ${s.analysis ? 'text-neuro-primary' : 'text-gray-500'}`}>
+                        <span className={`text-sm font-medium ${s.analysis ? LINK : MUTED}`}>
                           {!s.analysis ? 'Not analysed yet' : ready ? 'Open →' : 'Analysis in progress →'}
                         </span>
                       </div>
                     </>
                   );
-                  const cardClass = 'block bg-white rounded-lg shadow-md p-6 border-l-4 border-neuro-secondary';
+                  const cardClass = `block p-6 border-l-4 border-neuro-secondary ${CARD}`;
                   return s.analysis ? (
                     <Link key={s.share_id} href={`/analyses/${s.analysis.id}`} className={`${cardClass} hover:shadow-lg transition-shadow`}>
                       {card}
@@ -332,7 +450,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
         )}
 
         {/* Disclaimer */}
-        <div className="mt-8 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-sm">
+        <div className="mt-8 bg-yellow-50 dark:bg-yellow-400/10 border-l-4 border-yellow-400 p-4 rounded-sm">
           <div className="flex">
             <div className="shrink-0">
               <svg
@@ -348,7 +466,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
               </svg>
             </div>
             <div className="ml-3">
-              <p className="text-sm text-yellow-700">
+              <p className="text-sm text-yellow-700 dark:text-yellow-200">
                 <strong className="font-medium">Important Disclaimer:</strong>{' '}
                 This EEG assessment platform is for educational and research use only. It is NOT for medical use
                 and should NOT be used for clinical decision-making. All heuristic flags are

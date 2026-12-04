@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* Dark styles apply under a `dark` class on <html>, set by the theme toggle (components/ThemeToggle.tsx) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-neuro-primary: #773dff;
   --color-neuro-secondary: #fc8ac8;
@@ -18,6 +21,14 @@
   --color-band-beta2: #f59e0b;
   --color-band-hibeta: #f97316;
   --color-band-lowgamma: #ef4444;
+
+  /* Dark theme surfaces: page, card, raised card, border */
+  --color-night-950: #0f0a1c;
+  --color-night-900: #171028;
+  --color-night-800: #21183a;
+  --color-night-700: #33265a;
+  /* Brand violet lightened for text and links on dark surfaces */
+  --color-neuro-glow: #b79bff;
 
   --background-image-gradient-radial: radial-gradient(var(--tw-gradient-stops));
   --background-image-gradient-conic: conic-gradient(

@@ -18,13 +18,20 @@ export const viewport: Viewport = {
   themeColor: "#773DFF",
 };
 
+// Kept in step with components/ThemeToggle.tsx. A constant string: nothing user-supplied goes in.
+const THEME_INIT = `try{var t=localStorage.getItem('squiggly-theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Before first paint: apply the saved theme, or the system's when none is saved */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+      </head>
       <body className={inter.className}>
         {children}
         {/* Vercel Web Analytics and Speed Insights; these routes only exist on Vercel deployments */}
