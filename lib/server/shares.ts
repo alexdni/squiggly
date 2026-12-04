@@ -1,7 +1,8 @@
 import 'server-only';
-// Sharing one recording ("session") with one person by email address, view only.
+// Sharing one recording ("session"), or a whole project, with one person by email address, view
+// only. A project share covers every recording in the project, including ones added later.
 //
-// `recording_shares` has no row-level policies, so every read and write here uses the service
+// `recording_shares` and `project_shares` have no row-level policies, so every read and write here uses the service
 // role, which bypasses RLS. Each function therefore authorizes the caller itself, and a caller
 // given a service client back (`ReadAccess.db`) must only query the ids that were authorized.
 // Recipients are matched on the confirmed email address of their account, never on an id or
@@ -15,8 +16,13 @@ import { getAuthMode } from '@/lib/auth/types';
 import { checkProjectPermission, type Permission } from '@/lib/rbac';
 import { getServiceDatabaseClient } from '@/lib/server/serviceDb';
 
-export const SHARES_TABLE = 'recording_shares';
-/** People one session can be shared with. */
+export type ShareScope = 'recording' | 'project';
+/** Where each kind of share is stored, and the column naming what is shared. */
+const SCOPES: Record<ShareScope, { table: string; column: 'recording_id' | 'project_id' }> = {
+  recording: { table: 'recording_shares', column: 'recording_id' },
+  project: { table: 'project_shares', column: 'project_id' },
+};
+/** People one session, or one project, can be shared with. */
 export const MAX_SHARES_PER_RECORDING = 25;
 /** Invitation emails one account can cause in 24 hours, so sharing cannot be used to send bulk mail. */
 export const MAX_SHARES_PER_DAY = 30;
@@ -29,7 +35,10 @@ export interface SessionUser {
 
 export interface ShareRow {
   id: string;
-  recording_id: string;
+  /** set on a session share */
+  recording_id?: string;
+  /** set on a project share */
+  project_id?: string;
   recipient_email: string;
   shared_by: string;
   shared_by_email: string;
@@ -44,6 +53,8 @@ export interface ReadAccess {
   projectId: string;
   /** who shared it, when `via` is 'share' */
   sharedBy?: string;
+  /** when `via` is 'share': the whole project is shared with the user, not only this recording */
+  sharedProject?: boolean;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -67,11 +78,11 @@ function recipientAddress(user: SessionUser): string | null {
   return user.emailVerified ? normalizeEmail(user.email) : null;
 }
 
-async function shareFor(service: DatabaseClient, recordingId: string, email: string): Promise<ShareRow | null> {
+async function shareFor(service: DatabaseClient, scope: ShareScope, targetId: string, email: string): Promise<ShareRow | null> {
   const { data } = await service
-    .from<ShareRow>(SHARES_TABLE)
+    .from<ShareRow>(SCOPES[scope].table)
     .select('*')
-    .eq('recording_id', recordingId)
+    .eq(SCOPES[scope].column, targetId)
     .eq('recipient_email', email)
     .single();
   return (data as ShareRow | null) ?? null;
@@ -100,12 +111,16 @@ export async function recordingReadAccess(
   const email = recipientAddress(user);
   if (!email || !sharingEnabled()) return null;
   const service = (dbs.service ?? getServiceDatabaseClient)();
-  const share = await shareFor(service, recordingId, email);
-  if (!share) return null;
   const { data: rec } = await service.from('recordings').select('project_id').eq('id', recordingId).single();
   const projectId = (rec as { project_id?: string } | null)?.project_id;
   if (!projectId) return null;
-  return { db: service, via: 'share', recordingId, projectId, sharedBy: share.shared_by_email };
+  const [sessionShare, projectShare] = await Promise.all([
+    shareFor(service, 'recording', recordingId, email),
+    shareFor(service, 'project', projectId, email),
+  ]);
+  const share = sessionShare ?? projectShare;
+  if (!share) return null;
+  return { db: service, via: 'share', recordingId, projectId, sharedBy: share.shared_by_email, sharedProject: Boolean(projectShare) };
 }
 
 /** Read access to an analysis, through its recording. See `recordingReadAccess`. */
@@ -131,12 +146,12 @@ export async function analysisReadAccess(
   return shared ? recordingReadAccess(user, shared, 'analysis:read', dbs) : null;
 }
 
-/** People a recording is shared with. The caller must hold `recording:share` on its project. */
-export async function listShares(recordingId: string, service = getServiceDatabaseClient()): Promise<ShareRow[]> {
+/** People a recording or project is shared with. The caller must hold `recording:share` on the project. */
+export async function listShares(scope: ShareScope, targetId: string, service = getServiceDatabaseClient()): Promise<ShareRow[]> {
   const { data } = await service
-    .from<ShareRow>(SHARES_TABLE)
+    .from<ShareRow>(SCOPES[scope].table)
     .select('*')
-    .eq('recording_id', recordingId)
+    .eq(SCOPES[scope].column, targetId)
     .order('created_at', { ascending: true })
     .execute();
   return (data as ShareRow[] | null) ?? [];
@@ -146,35 +161,43 @@ export type CreateShareResult =
   | { ok: true; share: ShareRow; created: boolean }
   | { ok: false; reason: 'self' | 'too-many-recipients' | 'daily-limit' | 'failed' };
 
-/** Share a recording with an address. The caller must hold `recording:share` on its project. */
+/** Share a recording or project with an address. The caller must hold `recording:share` on the project. */
 export async function createShare(
   sharer: SessionUser,
-  recordingId: string,
+  scope: ShareScope,
+  targetId: string,
   recipientEmail: string,
   service = getServiceDatabaseClient(),
   now = Date.now()
 ): Promise<CreateShareResult> {
   if (recipientEmail === normalizeEmail(sharer.email)) return { ok: false, reason: 'self' };
 
-  const existing = await shareFor(service, recordingId, recipientEmail);
+  const existing = await shareFor(service, scope, targetId, recipientEmail);
   if (existing) return { ok: true, share: existing, created: false };
 
-  const current = await listShares(recordingId, service);
+  const current = await listShares(scope, targetId, service);
   if (current.length >= MAX_SHARES_PER_RECORDING) return { ok: false, reason: 'too-many-recipients' };
 
-  const { data: recent } = await service
-    .from<ShareRow>(SHARES_TABLE)
-    .select('id')
-    .eq('shared_by', sharer.id)
-    .gte('created_at', new Date(now - 24 * 60 * 60 * 1000).toISOString())
-    .limit(MAX_SHARES_PER_DAY)
-    .execute();
-  if (((recent as unknown[] | null) ?? []).length >= MAX_SHARES_PER_DAY) return { ok: false, reason: 'daily-limit' };
+  // The daily allowance is one pool across session and project shares
+  const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+  const recent = await Promise.all(
+    Object.values(SCOPES).map(async ({ table }) => {
+      const { data } = await service
+        .from<ShareRow>(table)
+        .select('id')
+        .eq('shared_by', sharer.id)
+        .gte('created_at', since)
+        .limit(MAX_SHARES_PER_DAY)
+        .execute();
+      return ((data as unknown[] | null) ?? []).length;
+    })
+  );
+  if (recent.reduce((a, b) => a + b, 0) >= MAX_SHARES_PER_DAY) return { ok: false, reason: 'daily-limit' };
 
   const { data, error } = await service
-    .from<ShareRow>(SHARES_TABLE)
+    .from<ShareRow>(SCOPES[scope].table)
     .insert({
-      recording_id: recordingId,
+      [SCOPES[scope].column]: targetId,
       recipient_email: recipientEmail,
       shared_by: sharer.id,
       shared_by_email: sharer.email,
@@ -183,7 +206,7 @@ export async function createShare(
     .single();
   if (error || !data) {
     // Two requests for the same address at once: the unique constraint lets one through
-    const raced = await shareFor(service, recordingId, recipientEmail);
+    const raced = await shareFor(service, scope, targetId, recipientEmail);
     if (raced) return { ok: true, share: raced, created: false };
     console.error('Could not create share:', error);
     return { ok: false, reason: 'failed' };
@@ -191,9 +214,10 @@ export async function createShare(
   return { ok: true, share: data as ShareRow, created: true };
 }
 
-/** Stop sharing. Scoped to the recording, so an id from another recording removes nothing. */
-export async function removeShare(recordingId: string, shareId: string, service = getServiceDatabaseClient()): Promise<boolean> {
-  const { error } = await service.from(SHARES_TABLE).delete().eq('id', shareId).eq('recording_id', recordingId).execute();
+/** Stop sharing. Scoped to the recording or project, so an id from another one removes nothing. */
+export async function removeShare(scope: ShareScope, targetId: string, shareId: string, service = getServiceDatabaseClient()): Promise<boolean> {
+  const { table, column } = SCOPES[scope];
+  const { error } = await service.from(table).delete().eq('id', shareId).eq(column, targetId).execute();
   return !error;
 }
 
@@ -216,7 +240,7 @@ export async function listSharedWith(user: SessionUser, service?: DatabaseClient
   const db = service ?? getServiceDatabaseClient();
 
   const { data: shareRows } = await db
-    .from<ShareRow>(SHARES_TABLE)
+    .from<ShareRow>(SCOPES.recording.table)
     .select('*')
     .eq('recipient_email', email)
     .order('created_at', { ascending: false })
@@ -224,7 +248,7 @@ export async function listSharedWith(user: SessionUser, service?: DatabaseClient
     .execute();
   const shares = (shareRows as ShareRow[] | null) ?? [];
   if (shares.length === 0) return [];
-  const ids = shares.map((s) => s.recording_id);
+  const ids = shares.map((s) => s.recording_id!);
 
   type Rec = { id: string; filename: string; duration_seconds: number | null; recorded_at: string | null };
   type Ana = { id: string; recording_id: string; status: string; created_at: string };
@@ -237,12 +261,12 @@ export async function listSharedWith(user: SessionUser, service?: DatabaseClient
   for (const a of (anas as Ana[] | null) ?? []) if (!latest.has(a.recording_id)) latest.set(a.recording_id, a);
 
   return shares.flatMap((s) => {
-    const rec = recordings.get(s.recording_id);
+    const rec = recordings.get(s.recording_id!);
     if (!rec) return [];
-    const analysis = latest.get(s.recording_id);
+    const analysis = latest.get(s.recording_id!);
     return [{
       share_id: s.id,
-      recording_id: s.recording_id,
+      recording_id: s.recording_id!,
       filename: rec.filename,
       duration_seconds: rec.duration_seconds === null ? null : Number(rec.duration_seconds),
       recorded_at: rec.recorded_at,
@@ -253,16 +277,134 @@ export async function listSharedWith(user: SessionUser, service?: DatabaseClient
   });
 }
 
-/** A share by id. Service role: callers decide what the visitor may learn from it. */
-export async function getShare(shareId: string, service = getServiceDatabaseClient()): Promise<ShareRow | null> {
-  if (!isUuid(shareId)) return null;
-  const { data } = await service.from<ShareRow>(SHARES_TABLE).select('*').eq('id', shareId).single();
-  return (data as ShareRow | null) ?? null;
+export interface SharedProject {
+  share_id: string;
+  project_id: string;
+  name: string;
+  description: string | null;
+  shared_by: string;
+  shared_at: string;
+  session_count: number;
+}
+
+/** Projects shared with this user, newest first. */
+export async function listSharedProjectsWith(user: SessionUser, service?: DatabaseClient): Promise<SharedProject[]> {
+  const email = recipientAddress(user);
+  if (!email || !sharingEnabled()) return [];
+  const db = service ?? getServiceDatabaseClient();
+
+  const { data: shareRows } = await db
+    .from<ShareRow>(SCOPES.project.table)
+    .select('*')
+    .eq('recipient_email', email)
+    .order('created_at', { ascending: false })
+    .limit(200)
+    .execute();
+  const shares = (shareRows as ShareRow[] | null) ?? [];
+  if (shares.length === 0) return [];
+  const ids = shares.map((s) => s.project_id!);
+
+  type Proj = { id: string; name: string; description: string | null };
+  const [{ data: projs }, { data: recs }] = await Promise.all([
+    db.from<Proj>('projects').select('id, name, description').in('id', ids).execute(),
+    db.from<{ project_id: string }>('recordings').select('project_id').in('project_id', ids).execute(),
+  ]);
+  const projects = new Map(((projs as Proj[] | null) ?? []).map((p) => [p.id, p]));
+  const counts = new Map<string, number>();
+  for (const r of (recs as { project_id: string }[] | null) ?? []) counts.set(r.project_id, (counts.get(r.project_id) ?? 0) + 1);
+
+  return shares.flatMap((s) => {
+    const project = projects.get(s.project_id!);
+    if (!project) return [];
+    return [{
+      share_id: s.id,
+      project_id: project.id,
+      name: project.name,
+      description: project.description,
+      shared_by: s.shared_by_email,
+      shared_at: s.created_at,
+      session_count: counts.get(project.id) ?? 0,
+    }];
+  });
+}
+
+export interface SharedProjectView {
+  project: { id: string; name: string; description: string | null };
+  sharedBy: string;
+  sessions: {
+    recording_id: string;
+    filename: string;
+    duration_seconds: number | null;
+    recorded_at: string | null;
+    uploaded_at: string;
+    analysis: { id: string; status: string } | null;
+  }[];
 }
 
 /**
- * Where an emailed share link should take a signed-in user: the analysis when there is one, else
- * the dashboard list. `unavailable` when the share is gone or addressed to someone else.
+ * A project as its share recipient sees it: its name and its sessions, nothing else of the
+ * project (no members, client details, comparisons or reports). Null unless the whole project is
+ * shared with the user.
+ */
+export async function sharedProjectView(user: SessionUser, projectId: string, service?: DatabaseClient): Promise<SharedProjectView | null> {
+  const email = recipientAddress(user);
+  if (!email || !sharingEnabled() || !isUuid(projectId)) return null;
+  const db = service ?? getServiceDatabaseClient();
+  const share = await shareFor(db, 'project', projectId, email);
+  if (!share) return null;
+
+  type Rec = { id: string; filename: string; duration_seconds: number | null; recorded_at: string | null; created_at: string };
+  type Ana = { id: string; recording_id: string; status: string; created_at: string };
+  const [{ data: proj }, { data: recs }] = await Promise.all([
+    db.from('projects').select('id, name, description').eq('id', projectId).single(),
+    db.from<Rec>('recordings').select('id, filename, duration_seconds, recorded_at, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).execute(),
+  ]);
+  const project = proj as SharedProjectView['project'] | null;
+  if (!project) return null;
+  const recordings = (recs as Rec[] | null) ?? [];
+
+  const latest = new Map<string, Ana>();
+  if (recordings.length > 0) {
+    const { data: anas } = await db
+      .from<Ana>('analyses')
+      .select('id, recording_id, status, created_at')
+      .in('recording_id', recordings.map((r) => r.id))
+      .order('created_at', { ascending: false })
+      .execute();
+    for (const a of (anas as Ana[] | null) ?? []) if (!latest.has(a.recording_id)) latest.set(a.recording_id, a);
+  }
+
+  return {
+    project: { id: project.id, name: project.name, description: project.description },
+    sharedBy: share.shared_by_email,
+    sessions: recordings.map((r) => {
+      const analysis = latest.get(r.id);
+      return {
+        recording_id: r.id,
+        filename: r.filename,
+        duration_seconds: r.duration_seconds === null ? null : Number(r.duration_seconds),
+        recorded_at: r.recorded_at,
+        uploaded_at: r.created_at,
+        analysis: analysis ? { id: analysis.id, status: analysis.status } : null,
+      };
+    }),
+  };
+}
+
+/** A session or project share by id. Service role: callers decide what the visitor may learn from it. */
+export async function getShare(shareId: string, service = getServiceDatabaseClient()): Promise<ShareRow | null> {
+  if (!isUuid(shareId)) return null;
+  for (const { table } of Object.values(SCOPES)) {
+    const { data } = await service.from<ShareRow>(table).select('*').eq('id', shareId).single();
+    if (data) return data as ShareRow;
+  }
+  return null;
+}
+
+/**
+ * Where an emailed share link should take a signed-in user: the shared project, or the session's
+ * analysis when there is one, else the dashboard list. `unavailable` when the share is gone or
+ * addressed to someone else.
  */
 export async function shareDestination(user: SessionUser, shareId: string, service?: DatabaseClient): Promise<string> {
   const unavailable = '/dashboard?shared=unavailable';
@@ -271,6 +413,7 @@ export async function shareDestination(user: SessionUser, shareId: string, servi
   const share = await getShare(shareId, db);
   const email = recipientAddress(user);
   if (!share || !email || share.recipient_email !== email) return unavailable;
+  if (share.project_id) return `/shared/projects/${share.project_id}`;
   const { data } = await db
     .from('analyses')
     .select('id, created_at')

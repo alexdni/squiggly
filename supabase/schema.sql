@@ -465,3 +465,21 @@ $$;
 
 REVOKE ALL ON FUNCTION public.email_has_account(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.email_has_account(TEXT) TO service_role;
+
+-- Project sharing (same as supabase/migrations/add_project_shares.sql)
+CREATE TABLE IF NOT EXISTS public.project_shares (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+  recipient_email TEXT NOT NULL CHECK (recipient_email = lower(btrim(recipient_email)) AND recipient_email LIKE '%_@_%'),
+  shared_by UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  shared_by_email TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (project_id, recipient_email)
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_shares_recipient ON public.project_shares(recipient_email);
+CREATE INDEX IF NOT EXISTS idx_project_shares_shared_by ON public.project_shares(shared_by, created_at);
+
+ALTER TABLE public.project_shares ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.project_shares FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.project_shares TO service_role;

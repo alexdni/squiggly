@@ -15,6 +15,7 @@ import type { DatabaseClient } from '@/lib/db/types';
 import {
   analysisReadAccess,
   createShare,
+  listSharedProjectsWith,
   listSharedWith,
   MAX_SHARES_PER_DAY,
   MAX_SHARES_PER_RECORDING,
@@ -22,6 +23,7 @@ import {
   recordingReadAccess,
   removeShare,
   shareDestination,
+  sharedProjectView,
   type SessionUser,
 } from '../shares';
 import { escapeHtml, shareEmail, shareLinkOrigin } from '../shareEmail';
@@ -93,6 +95,11 @@ const REC = '11111111-1111-4111-8111-111111111111';
 const OTHER_REC = '22222222-2222-4222-8222-222222222222';
 const ANALYSIS = '33333333-3333-4333-8333-333333333333';
 const SHARE = '44444444-4444-4444-8444-444444444444';
+const PROJECT = '66666666-6666-4666-8666-666666666666';
+const PROJECT_SHARE = '77777777-7777-4777-8777-777777777777';
+const friend: SessionUser = { id: 'friend', email: 'friend@example.com', emailVerified: true };
+const shareProject = (w: ReturnType<typeof world>) =>
+  (w.tables.project_shares = [{ id: PROJECT_SHARE, project_id: PROJECT, recipient_email: 'friend@example.com', shared_by: 'owner', shared_by_email: 'owner@example.com', created_at: '2026-01-05T00:00:00Z' }]);
 
 const owner: SessionUser = { id: 'owner', email: 'Owner@Example.com', emailVerified: true };
 const guest: SessionUser = { id: 'guest', email: 'Guest@Example.com', emailVerified: true };
@@ -100,11 +107,11 @@ const guest: SessionUser = { id: 'guest', email: 'Guest@Example.com', emailVerif
 /** Everything, as the service role sees it. */
 function world() {
   return memoryDb({
-    projects: [{ id: 'p1', owner_id: 'owner' }],
+    projects: [{ id: PROJECT, owner_id: 'owner', name: 'Study A', description: null, secret_notes: 'x' }],
     project_members: [],
     recordings: [
-      { id: REC, project_id: 'p1', filename: 'a.edf', duration_seconds: '60.00', recorded_at: null },
-      { id: OTHER_REC, project_id: 'p1', filename: 'b.edf', duration_seconds: null, recorded_at: null },
+      { id: REC, project_id: PROJECT, created_at: '2026-01-01', filename: 'a.edf', duration_seconds: '60.00', recorded_at: null },
+      { id: OTHER_REC, project_id: PROJECT, created_at: '2026-01-03', filename: 'b.edf', duration_seconds: null, recorded_at: null },
     ],
     analyses: [{ id: ANALYSIS, recording_id: REC, status: 'completed', created_at: '2026-01-01' }],
     recording_shares: [
@@ -136,7 +143,7 @@ describe('recordingReadAccess', () => {
     const w = world();
     const service = vi.fn(() => w.db);
     const access = await recordingReadAccess(owner, REC, 'recording:read', { user: w.db, service });
-    expect(access).toMatchObject({ via: 'project', projectId: 'p1' });
+    expect(access).toMatchObject({ via: 'project', projectId: PROJECT });
     expect(access?.db).toBe(w.db);
     expect(service).not.toHaveBeenCalled();
   });
@@ -189,16 +196,16 @@ describe('analysisReadAccess', () => {
 describe('createShare', () => {
   it('creates once, and a repeat returns the same share without creating', async () => {
     const w = world();
-    const first = await createShare(owner, OTHER_REC, 'new@example.com', w.db);
+    const first = await createShare(owner, 'recording', OTHER_REC, 'new@example.com', w.db);
     expect(first).toMatchObject({ ok: true, created: true });
-    const again = await createShare(owner, OTHER_REC, 'new@example.com', w.db);
+    const again = await createShare(owner, 'recording', OTHER_REC, 'new@example.com', w.db);
     expect(again).toMatchObject({ ok: true, created: false });
     expect(w.tables.recording_shares.filter((s) => s.recording_id === OTHER_REC)).toHaveLength(1);
   });
 
   it('refuses sharing with yourself, whatever the letter case', async () => {
     const w = world();
-    expect(await createShare(owner, REC, 'owner@example.com', w.db)).toEqual({ ok: false, reason: 'self' });
+    expect(await createShare(owner, 'recording', REC, 'owner@example.com', w.db)).toEqual({ ok: false, reason: 'self' });
   });
 
   it('caps recipients per recording and new shares per day', async () => {
@@ -206,25 +213,25 @@ describe('createShare', () => {
     w.tables.recording_shares = Array.from({ length: MAX_SHARES_PER_RECORDING }, (_, i) => ({
       id: `s${i}`, recording_id: REC, recipient_email: `p${i}@example.com`, shared_by: 'someone-else', created_at: '2020-01-01T00:00:00Z',
     }));
-    expect(await createShare(owner, REC, 'one-more@example.com', w.db)).toEqual({ ok: false, reason: 'too-many-recipients' });
+    expect(await createShare(owner, 'recording', REC, 'one-more@example.com', w.db)).toEqual({ ok: false, reason: 'too-many-recipients' });
 
     const now = Date.parse('2026-06-01T12:00:00Z');
     w.tables.recording_shares = Array.from({ length: MAX_SHARES_PER_DAY }, (_, i) => ({
       id: `d${i}`, recording_id: `r${i}`, recipient_email: `p${i}@example.com`, shared_by: 'owner', created_at: '2026-06-01T06:00:00Z',
     }));
-    expect(await createShare(owner, REC, 'one-more@example.com', w.db, now)).toEqual({ ok: false, reason: 'daily-limit' });
+    expect(await createShare(owner, 'recording', REC, 'one-more@example.com', w.db, now)).toEqual({ ok: false, reason: 'daily-limit' });
     // Yesterday's shares do not count
     for (const s of w.tables.recording_shares) s.created_at = '2026-05-30T06:00:00Z';
-    expect(await createShare(owner, REC, 'one-more@example.com', w.db, now)).toMatchObject({ ok: true, created: true });
+    expect(await createShare(owner, 'recording', REC, 'one-more@example.com', w.db, now)).toMatchObject({ ok: true, created: true });
   });
 });
 
 describe('removeShare', () => {
   it('only removes a share of the named recording', async () => {
     const w = world();
-    await removeShare(OTHER_REC, SHARE, w.db);
+    await removeShare('recording', OTHER_REC, SHARE, w.db);
     expect(w.tables.recording_shares).toHaveLength(1);
-    await removeShare(REC, SHARE, w.db);
+    await removeShare('recording', REC, SHARE, w.db);
     expect(w.tables.recording_shares).toHaveLength(0);
   });
 });
@@ -295,5 +302,74 @@ describe('shareLinkOrigin', () => {
   it('uses the configured app URL off Vercel', () => {
     expect(shareLinkOrigin('http://evil.example/x', { NEXT_PUBLIC_APP_URL: 'http://eeg.lab:3000/' })).toBe('http://eeg.lab:3000');
     expect(shareLinkOrigin('http://eeg.lab:3000/x', { NEXT_PUBLIC_APP_URL: 'http://eeg.lab:3000/' })).toBe('http://eeg.lab:3000');
+  });
+});
+
+describe('project shares', () => {
+  it('open every recording of the project, including unshared ones, to the addressee only', async () => {
+    const w = world();
+    shareProject(w);
+    const dbs = { user: nothing(), service: () => w.db };
+    expect(await recordingReadAccess(friend, OTHER_REC, 'recording:read', dbs)).toMatchObject({ via: 'share', sharedProject: true, sharedBy: 'owner@example.com' });
+    expect(await analysisReadAccess(friend, ANALYSIS, dbs)).toMatchObject({ via: 'share', sharedProject: true, projectId: PROJECT });
+    // The person with only a session share gets that session and nothing else
+    expect(await recordingReadAccess(guest, REC, 'recording:read', dbs)).toMatchObject({ sharedProject: false });
+    expect(await recordingReadAccess(guest, OTHER_REC, 'recording:read', dbs)).toBeNull();
+    expect(await recordingReadAccess(friend, OTHER_REC, 'recording:delete', dbs)).toBeNull();
+  });
+
+  it('do not reach another project', async () => {
+    const w = world();
+    shareProject(w);
+    const elsewhere = '88888888-8888-4888-8888-888888888888';
+    w.tables.recordings.push({ id: elsewhere, project_id: 'p-other', filename: 'c.edf' });
+    expect(await recordingReadAccess(friend, elsewhere, 'recording:read', { user: nothing(), service: () => w.db })).toBeNull();
+  });
+
+  it('are created, listed and counted against the same daily allowance', async () => {
+    const w = world();
+    expect(await createShare(owner, 'project', PROJECT, 'friend@example.com', w.db)).toMatchObject({ ok: true, created: true });
+    expect(await createShare(owner, 'project', PROJECT, 'friend@example.com', w.db)).toMatchObject({ ok: true, created: false });
+    expect(w.tables.project_shares).toHaveLength(1);
+    expect(w.tables.project_shares[0]).toMatchObject({ project_id: PROJECT, recipient_email: 'friend@example.com' });
+
+    const now = Date.now();
+    w.tables.project_shares = Array.from({ length: MAX_SHARES_PER_DAY - 1 }, (_, i) => ({
+      id: `d${i}`, project_id: `p${i}`, recipient_email: `p${i}@example.com`, shared_by: 'owner', created_at: new Date(now - 3600_000).toISOString(),
+    }));
+    w.tables.recording_shares = [{ id: 'r', recording_id: 'x', recipient_email: 'z@example.com', shared_by: 'owner', created_at: new Date(now - 3600_000).toISOString() }];
+    expect(await createShare(owner, 'recording', REC, 'one-more@example.com', w.db, now)).toEqual({ ok: false, reason: 'daily-limit' });
+  });
+
+  it('list for the addressee with a session count', async () => {
+    const w = world();
+    shareProject(w);
+    expect(await listSharedProjectsWith(friend, w.db)).toEqual([
+      { share_id: PROJECT_SHARE, project_id: PROJECT, name: 'Study A', description: null, shared_by: 'owner@example.com', shared_at: '2026-01-05T00:00:00Z', session_count: 2 },
+    ]);
+    expect(await listSharedProjectsWith(guest, w.db)).toEqual([]);
+  });
+
+  it('show the project\'s name and sessions, newest first, and nothing else of the project', async () => {
+    const w = world();
+    shareProject(w);
+    const view = await sharedProjectView(friend, PROJECT, w.db);
+    expect(view?.project).toEqual({ id: PROJECT, name: 'Study A', description: null });
+    expect(view?.sessions.map((s) => [s.filename, s.analysis?.id ?? null])).toEqual([['b.edf', null], ['a.edf', ANALYSIS]]);
+    expect(await sharedProjectView(guest, PROJECT, w.db)).toBeNull();
+    expect(await sharedProjectView({ ...friend, emailVerified: false }, PROJECT, w.db)).toBeNull();
+  });
+
+  it('send their emailed link to the shared project page', async () => {
+    const w = world();
+    shareProject(w);
+    expect(await shareDestination(friend, PROJECT_SHARE, w.db)).toBe(`/shared/projects/${PROJECT}`);
+    expect(await shareDestination(guest, PROJECT_SHARE, w.db)).toBe('/dashboard?shared=unavailable');
+  });
+
+  it('word the email for a project', () => {
+    const { subject, html } = shareEmail('a@example.com', 'https://app.example/shared/1', 'project');
+    expect(subject).toBe('a@example.com shared an EEG project with you on Squiggly');
+    expect(html).toContain('View the project');
   });
 });

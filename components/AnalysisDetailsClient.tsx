@@ -101,6 +101,8 @@ interface AnalysisDetailsClientProps {
   canEdit?: boolean;
   /** set when the viewer sees this session through a share: who shared it. The page is view only. */
   sharedBy?: string;
+  /** set when the whole project is shared with the viewer: its id, for the way back to it */
+  sharedProjectId?: string;
 }
 
 const PROCESSING_STEPS = [
@@ -116,6 +118,7 @@ export default function AnalysisDetailsClient({
   user,
   canEdit = false,
   sharedBy,
+  sharedProjectId,
 }: AnalysisDetailsClientProps) {
   const isShared = Boolean(sharedBy);
   const router = useRouter();
@@ -456,7 +459,19 @@ export default function AnalysisDetailsClient({
                 >
                   Shared with me
                 </button>
-              ) : (
+              ) : null}
+              {isShared && sharedProjectId ? (
+                <>
+                  <span className="text-gray-400">/</span>
+                  <button
+                    onClick={() => router.push(`/shared/projects/${sharedProjectId}`)}
+                    className="text-gray-800 hover:text-neuro-primary transition-colors"
+                  >
+                    Project
+                  </button>
+                </>
+              ) : null}
+              {isShared ? null : (
                 <>
                   <button
                     onClick={() => router.push('/projects')}

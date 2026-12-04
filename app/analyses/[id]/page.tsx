@@ -64,6 +64,7 @@ export default async function AnalysisPage(props: AnalysisPageProps) {
       user={user as any}
       canEdit={canEdit}
       sharedBy={access.via === 'share' ? access.sharedBy : undefined}
+      sharedProjectId={access.via === 'share' && access.sharedProject ? access.projectId : undefined}
     />
   );
 }

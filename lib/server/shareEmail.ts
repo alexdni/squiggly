@@ -1,5 +1,5 @@
 import 'server-only';
-// The invitation email for a shared session, sent through Resend (the same sender Supabase Auth
+// The invitation email for a shared session or project, sent through Resend (the same sender Supabase Auth
 // uses for confirmation and reset mail). It names who shared and links to the share; it carries
 // no free text from the sharer and no file name, since file names often contain a person's name.
 
@@ -34,12 +34,16 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-export function shareEmail(sharerEmail: string, link: string): { subject: string; html: string; text: string } {
+export type ShareKind = 'session' | 'project';
+
+export function shareEmail(sharerEmail: string, link: string, kind: ShareKind = 'session'): { subject: string; html: string; text: string } {
+  const what = kind === 'project' ? 'an EEG project' : 'an EEG session';
+  const detail = kind === 'project' ? 'You can view its sessions and their analyses.' : 'You can view the recording and its analysis.';
   const who = escapeHtml(sharerEmail);
   const href = escapeHtml(link);
-  const subject = `${sharerEmail} shared an EEG session with you on Squiggly`;
+  const subject = `${sharerEmail} shared ${what} with you on Squiggly`;
   const text = [
-    `${sharerEmail} shared an EEG session with you on Squiggly.`,
+    `${sharerEmail} shared ${what} with you on Squiggly. ${detail}`,
     '',
     `View it: ${link}`,
     '',
@@ -53,10 +57,10 @@ export function shareEmail(sharerEmail: string, link: string): { subject: string
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light only">
-<title>A session was shared with you</title>
+<title>A ${kind} was shared with you</title>
 </head>
 <body style="margin:0; padding:0; background-color:#f8f6ff;">
-<div style="display:none; max-height:0; overflow:hidden; opacity:0; color:#f8f6ff;">${who} shared an EEG session with you on Squiggly.</div>
+<div style="display:none; max-height:0; overflow:hidden; opacity:0; color:#f8f6ff;">${who} shared ${what} with you on Squiggly.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8f6ff" style="background-color:#f8f6ff;">
   <tr>
     <td align="center" style="padding:40px 16px;">
@@ -71,12 +75,12 @@ export function shareEmail(sharerEmail: string, link: string): { subject: string
         </tr>
         <tr>
           <td bgcolor="#ffffff" style="background-color:#ffffff; border-radius:0 0 12px 12px; padding:36px 36px 32px 36px; font-family:${FONT};">
-            <h1 style="margin:0 0 14px 0; font-size:22px; line-height:30px; font-weight:700; color:#1e004b;">A session was shared with you</h1>
-            <p style="margin:0 0 26px 0; font-size:16px; line-height:25px; color:#3d3552;"><strong style="color:#1e004b;">${who}</strong> shared an EEG session with you on Squiggly. You can view the recording and its analysis.</p>
+            <h1 style="margin:0 0 14px 0; font-size:22px; line-height:30px; font-weight:700; color:#1e004b;">A ${kind} was shared with you</h1>
+            <p style="margin:0 0 26px 0; font-size:16px; line-height:25px; color:#3d3552;"><strong style="color:#1e004b;">${who}</strong> shared ${what} with you on Squiggly. ${detail}</p>
             <table role="presentation" cellpadding="0" cellspacing="0" border="0">
               <tr>
                 <td align="center" bgcolor="#773dff" style="border-radius:8px; background-color:#773dff;">
-                  <a href="${href}" style="display:inline-block; padding:13px 28px; font-family:${FONT}; font-size:16px; line-height:20px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:8px;">View the session</a>
+                  <a href="${href}" style="display:inline-block; padding:13px 28px; font-family:${FONT}; font-size:16px; line-height:20px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:8px;">View the ${kind}</a>
                 </td>
               </tr>
             </table>
@@ -102,7 +106,7 @@ export function shareEmail(sharerEmail: string, link: string): { subject: string
 }
 
 /** Sends the invitation. False when mail is not configured or the provider refuses; never throws. */
-export async function sendShareEmail(to: string, sharerEmail: string, link: string): Promise<boolean> {
+export async function sendShareEmail(to: string, sharerEmail: string, link: string, kind: ShareKind = 'session'): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     console.warn('RESEND_API_KEY is not set; share invitation not emailed');
@@ -116,7 +120,7 @@ export async function sendShareEmail(to: string, sharerEmail: string, link: stri
         from: process.env.SHARE_EMAIL_FROM || DEFAULT_FROM,
         to: [to],
         reply_to: sharerEmail,
-        ...shareEmail(sharerEmail, link),
+        ...shareEmail(sharerEmail, link, kind),
       }),
       signal: AbortSignal.timeout(10_000),
     });

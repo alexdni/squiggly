@@ -56,6 +56,31 @@ The dashboard SHALL list the sessions shared with the signed-in account under "S
 - **WHEN** a recipient views a shared session
 - **THEN** they can see the analysis, the raw EEG and its annotations, and cannot re-run, relabel, annotate, delete or share it, nor open the project or its other sessions
 
+### Requirement: Share a Whole Project
+The hosted app SHALL let an owner or collaborator share an entire project with a person by email address, giving that person view-only access to every session in the project, including sessions added after it was shared.
+
+#### Scenario: Share the project
+- **GIVEN** an owner or collaborator on a project's page
+- **WHEN** they choose Share project and submit an email address
+- **THEN** the project is shared with that address and an email naming the sharer and linking to the project is sent
+
+#### Scenario: Recipient opens the project
+- **GIVEN** a signed-in user whose confirmed email address is the one the project was shared with
+- **WHEN** they open the emailed link, or the project under "Shared with me"
+- **THEN** they see the project's name and a list of its sessions, and can open each session's analysis view only
+
+#### Scenario: Session added later
+- **WHEN** a recording is uploaded to a project after it was shared
+- **THEN** the recipient sees it in the project's list without a new share
+
+#### Scenario: Only sessions are shared
+- **WHEN** a recipient views a shared project
+- **THEN** they do not see its members, client details, comparisons or reports, and cannot upload, change or delete anything
+
+#### Scenario: Project share removed
+- **WHEN** an owner or collaborator removes the address from the project's dialog
+- **THEN** the recipient loses the project and its sessions, except any session shared with them individually
+
 ### Requirement: Share Access Control
 Access through a share SHALL be granted only to an account whose confirmed email address equals the address the session was shared with, and SHALL end when the share is removed.
 

@@ -55,6 +55,7 @@ export default function ProjectDetailsClient({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
   const [sharing, setSharing] = useState<Recording | null>(null);
+  const [sharingProject, setSharingProject] = useState(false);
 
   useEffect(() => {
     fetchRecordings();
@@ -288,12 +289,23 @@ export default function ProjectDetailsClient({
                 Created {new Date(project.created_at).toLocaleDateString()}
               </p>
             </div>
-            <button
-              onClick={() => router.push(`/projects/${project.id}/upload`)}
-              className="bg-neuro-primary text-white px-6 py-3 rounded-lg hover:bg-neuro-accent transition-colors font-medium"
-            >
-              + Upload Recording
-            </button>
+            <div className="flex items-center gap-3">
+              {process.env.NEXT_PUBLIC_AUTH_MODE !== 'local' && (
+                <button
+                  onClick={() => setSharingProject(true)}
+                  className="border-2 border-neuro-primary text-neuro-primary px-6 py-3 rounded-lg hover:bg-neuro-light transition-colors font-medium"
+                  title="Share every session in this project with someone by email"
+                >
+                  Share project
+                </button>
+              )}
+              <button
+                onClick={() => router.push(`/projects/${project.id}/upload`)}
+                className="bg-neuro-primary text-white px-6 py-3 rounded-lg hover:bg-neuro-accent transition-colors font-medium"
+              >
+                + Upload Recording
+              </button>
+            </div>
           </div>
         </div>
 
@@ -610,6 +622,9 @@ export default function ProjectDetailsClient({
           </div>
         </div>
       </div>
+      {sharingProject && (
+        <ShareSessionModal projectId={project.id} filename={project.name} onClose={() => setSharingProject(false)} />
+      )}
       {sharing && (
         <ShareSessionModal recordingId={sharing.id} filename={sharing.filename} onClose={() => setSharing(null)} />
       )}

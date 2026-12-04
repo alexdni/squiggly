@@ -21,6 +21,16 @@ interface SharedSession {
   analysis: { id: string; status: string } | null;
 }
 
+interface SharedProject {
+  share_id: string;
+  project_id: string;
+  name: string;
+  description: string | null;
+  shared_by: string;
+  shared_at: string;
+  session_count: number;
+}
+
 interface Project {
   id: string;
   name: string;
@@ -34,6 +44,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [shared, setShared] = useState<SharedSession[]>([]);
+  const [sharedProjects, setSharedProjects] = useState<SharedProject[]>([]);
   const [shareUnavailable, setShareUnavailable] = useState(false);
 
   useEffect(() => {
@@ -49,6 +60,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
       if (!response.ok) throw new Error('Failed to fetch shared sessions');
       const data = await response.json();
       setShared(data.sessions || []);
+      setSharedProjects(data.projects || []);
       // The emailed link can land here before the list has rendered
       if (window.location.hash === '#shared-with-me') {
         requestAnimationFrame(() => document.getElementById('shared-with-me')?.scrollIntoView());
@@ -249,16 +261,16 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
         </div>
 
         {/* Shared with me */}
-        {(shared.length > 0 || shareUnavailable) && (
+        {(shared.length > 0 || sharedProjects.length > 0 || shareUnavailable) && (
           <section id="shared-with-me" className="mb-8 scroll-mt-6" aria-labelledby="shared-with-me-heading">
             <div className="mb-6">
               <h3 id="shared-with-me-heading" className="text-2xl font-bold text-neuro-dark">
                 Shared with me
               </h3>
               <p className="text-gray-800 mt-1">
-                {shared.length === 0
-                  ? 'No sessions are shared with this account'
-                  : `${shared.length} session${shared.length === 1 ? '' : 's'} other people have shared with you. View only.`}
+                {shared.length + sharedProjects.length === 0
+                  ? 'Nothing is shared with this account'
+                  : 'Projects and sessions other people have shared with you. View only.'}
               </p>
             </div>
             {shareUnavailable && (
@@ -267,12 +279,30 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
                 different email address, or the person who shared it has removed it.
               </div>
             )}
-            {shared.length > 0 && (
+            {shared.length + sharedProjects.length > 0 && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {sharedProjects.map((p) => (
+                  <Link
+                    key={p.share_id}
+                    href={`/shared/projects/${p.project_id}`}
+                    className="block bg-white rounded-lg shadow-md p-6 border-l-4 border-neuro-primary hover:shadow-lg transition-shadow"
+                  >
+                    <div className="text-xs font-semibold uppercase tracking-wide text-neuro-primary mb-1">Project</div>
+                    <h4 className="text-lg font-semibold text-neuro-dark mb-2 break-words">{p.name}</h4>
+                    <p className="text-sm text-gray-800 mb-4 break-all">
+                      {p.session_count} session{p.session_count === 1 ? '' : 's'} · Shared by {p.shared_by}
+                    </p>
+                    <div className="flex justify-between items-center">
+                      <div className="text-xs text-gray-700">Shared {new Date(p.shared_at).toLocaleDateString()}</div>
+                      <span className="text-sm font-medium text-neuro-primary">Open →</span>
+                    </div>
+                  </Link>
+                ))}
                 {shared.map((s) => {
                   const ready = s.analysis?.status === 'completed';
                   const card = (
                     <>
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">Session</div>
                       <h4 className="text-lg font-semibold text-neuro-dark mb-2 break-all">{s.filename}</h4>
                       <p className="text-sm text-gray-800 mb-4 break-all">Shared by {s.shared_by}</p>
                       <div className="flex justify-between items-center">

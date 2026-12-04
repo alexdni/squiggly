@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
-// Share one session (a recording and its analysis) with someone by email, view only. Shown from
-// the project's session list and the analysis page, to owners and collaborators.
+// Share one session (a recording and its analysis), or a whole project, with someone by email,
+// view only. Shown from the project page and the analysis page, to owners and collaborators.
 
 interface Share {
   id: string;
@@ -13,7 +13,11 @@ interface Share {
 }
 
 interface ShareSessionModalProps {
-  recordingId: string;
+  /** a session: its recording id. Leave out when sharing a project. */
+  recordingId?: string;
+  /** a whole project: its id */
+  projectId?: string;
+  /** the session's file name, or the project's name */
   filename: string;
   onClose: () => void;
 }
@@ -26,7 +30,8 @@ const NOTICE_STYLE: Record<Notice['tone'], string> = {
   error: 'border-red-200 bg-red-50 text-red-800',
 };
 
-export default function ShareSessionModal({ recordingId, filename, onClose }: ShareSessionModalProps) {
+export default function ShareSessionModal({ recordingId, projectId, filename, onClose }: ShareSessionModalProps) {
+  const noun = projectId ? 'project' : 'session';
   const titleId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
@@ -35,7 +40,7 @@ export default function ShareSessionModal({ recordingId, filename, onClose }: Sh
   const [removing, setRemoving] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  const endpoint = `/api/recordings/${recordingId}/shares`;
+  const endpoint = projectId ? `/api/projects/${projectId}/shares` : `/api/recordings/${recordingId}/shares`;
 
   const load = useCallback(async () => {
     try {
@@ -44,9 +49,9 @@ export default function ShareSessionModal({ recordingId, filename, onClose }: Sh
       setShares(((await res.json()) as { shares: Share[] }).shares);
     } catch {
       setShares([]);
-      setNotice({ tone: 'error', text: 'Could not load who this session is shared with.' });
+      setNotice({ tone: 'error', text: `Could not load who this ${noun} is shared with.` });
     }
-  }, [endpoint]);
+  }, [endpoint, noun]);
 
   useEffect(() => {
     load();
@@ -80,7 +85,7 @@ export default function ShareSessionModal({ recordingId, filename, onClose }: Sh
         emailSent?: boolean;
       };
       if (!res.ok || !data.share) {
-        setNotice({ tone: 'error', text: data.error || 'Could not share the session. Try again.' });
+        setNotice({ tone: 'error', text: data.error || `Could not share the ${noun}. Try again.` });
         return;
       }
       const to = data.share.email;
@@ -97,7 +102,7 @@ export default function ShareSessionModal({ recordingId, filename, onClose }: Sh
       setEmail('');
       await load();
     } catch {
-      setNotice({ tone: 'error', text: 'Could not share the session. Try again.' });
+      setNotice({ tone: 'error', text: `Could not share the ${noun}. Try again.` });
     } finally {
       setBusy(false);
       inputRef.current?.focus();
@@ -111,7 +116,7 @@ export default function ShareSessionModal({ recordingId, filename, onClose }: Sh
       const res = await fetch(`${endpoint}?shareId=${encodeURIComponent(target.id)}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(String(res.status));
       setShares((list) => (list ?? []).filter((s) => s.id !== target.id));
-      setNotice({ tone: 'ok', text: `${target.email} can no longer see this session.` });
+      setNotice({ tone: 'ok', text: `${target.email} can no longer see this ${noun}.` });
     } catch {
       setNotice({ tone: 'error', text: `Could not stop sharing with ${target.email}. Try again.` });
     } finally {
@@ -134,7 +139,7 @@ export default function ShareSessionModal({ recordingId, filename, onClose }: Sh
       >
         <div className="mb-1 flex items-start justify-between gap-4">
           <h2 id={titleId} className="text-xl font-bold text-neuro-dark">
-            Share session
+            Share {noun}
           </h2>
           <button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-gray-500 hover:text-gray-800">
             ×
@@ -166,9 +171,10 @@ export default function ShareSessionModal({ recordingId, filename, onClose }: Sh
           </button>
         </form>
         <p className="mb-4 text-xs text-gray-600">
-          They get an email with a link and can view this recording and its analysis, including the file name
-          and raw EEG. They cannot change it, re-run it or see the rest of the project. If they have no
-          Squiggly account yet, the link takes them to sign-up first.
+          {projectId
+            ? 'They get an email with a link and can view every session in this project and its analysis, including file names and raw EEG, and any sessions added later. They cannot change or re-run anything, and do not see client details, comparisons or reports.'
+            : 'They get an email with a link and can view this recording and its analysis, including the file name and raw EEG. They cannot change it, re-run it or see the rest of the project.'}{' '}
+          If they have no Squiggly account yet, the link takes them to sign-up first.
         </p>
 
         {notice && (

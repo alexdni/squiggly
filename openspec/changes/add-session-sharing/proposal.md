@@ -19,17 +19,23 @@ the whole project.
   nor see anything else in the project.
 - Access follows the account's confirmed email address, so a share made before the recipient signs
   up takes effect once they have an account with that address. Holding the link grants nothing.
-- Limits: 25 recipients per session, 30 new shares per account per day.
+- A project's page also gets **Share project**, which shares every session in the project at
+  once, including sessions added later. The recipient sees the project under "Shared with me" and
+  opens a view-only list of its sessions; they do not see members, client details, comparisons or
+  reports.
+- Limits: 25 recipients per session or project, 30 new shares per account per day.
 - Not included: sharing through the MCP connector (shared sessions do not appear there), and the
   Docker local mode, which has no confirmed addresses.
 
 ## Impact
 - Affected specs: `session-sharing` (new).
-- Schema: new table `recording_shares` and function `email_has_account`
-  (`supabase/migrations/add_recording_shares.sql`), reachable only with the service role. No
+- Schema: new tables `recording_shares` and `project_shares` and function `email_has_account`
+  (`supabase/migrations/add_recording_shares.sql`, `add_project_shares.sql`), reachable only with
+  the service role. No
   existing table or policy changes.
 - Affected code: `lib/server/shares.ts`, `lib/server/shareEmail.ts`,
-  `app/api/recordings/[id]/shares/`, `app/api/shared-with-me/`, `app/shared/[id]/`,
+  `lib/server/shareRoutes.ts`, `app/api/recordings/[id]/shares/`, `app/api/projects/[id]/shares/`,
+  `app/api/shared-with-me/`, `app/shared/[id]/`, `app/shared/projects/[id]/`,
   `components/ShareSessionModal.tsx`, `components/DashboardClient.tsx`,
   `components/ProjectDetailsClient.tsx`, `components/AnalysisDetailsClient.tsx`, the read routes
   for an analysis and its recording (`app/analyses/[id]/page.tsx`, `app/api/analyses/[id]/` GET,

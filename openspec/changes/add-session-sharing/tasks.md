@@ -8,8 +8,11 @@
 - [x] 1.7 "Shared with me" on the dashboard; view-only analysis page for recipients
 - [x] 1.8 Share link page: signed-in recipient to the session, others to sign-in or sign-up
 - [x] 1.9 Unit tests for access, limits and the email
+- [x] 1.10 Share a whole project: `project_shares`, API, dialog, recipient's project page
 
 ## 2. Rollout
 - [x] 2.1 Apply `supabase/migrations/add_recording_shares.sql` to the Supabase project (applied 2026-12-04)
 - [x] 2.2 Confirm `RESEND_API_KEY` is available to the deployment (Preview and Production)
 - [x] 2.3 End-to-end check on the dev preview: share, email, open as an existing user, open as a new user, remove (2026-12-04, temporary accounts)
+- [ ] 2.4 Apply `supabase/migrations/add_project_shares.sql`
+- [ ] 2.5 End-to-end check of a project share on the dev preview
