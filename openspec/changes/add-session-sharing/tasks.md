@@ -14,5 +14,5 @@
 - [x] 2.1 Apply `supabase/migrations/add_recording_shares.sql` to the Supabase project (applied 2026-12-04)
 - [x] 2.2 Confirm `RESEND_API_KEY` is available to the deployment (Preview and Production)
 - [x] 2.3 End-to-end check on the dev preview: share, email, open as an existing user, open as a new user, remove (2026-12-04, temporary accounts)
-- [ ] 2.4 Apply `supabase/migrations/add_project_shares.sql`
-- [ ] 2.5 End-to-end check of a project share on the dev preview
+- [x] 2.4 Apply `supabase/migrations/add_project_shares.sql` (applied 2026-12-04)
+- [x] 2.5 End-to-end check of a project share on the dev preview (2026-12-04, temporary accounts)
