@@ -90,12 +90,14 @@
 :root {
   --viz-good: #0aac23;
   --viz-critical: #dc3c3d;
+  --viz-warning: #e39a06;
   --viz-progress: #257de0;
   --viz-neutral: #8b8fa3;
   --viz-bar: #773dff;
   --viz-axis: #c9c4dc;
 }
 .dark {
+  --viz-warning: #fbb315;
   --viz-progress: #338ced;
   --viz-neutral: #aaa3c2;
   --viz-bar: #9887ef;

@@ -15,6 +15,8 @@ export interface SummaryAnalysis {
   recording_id: string;
   status: string;
   created_at: string;
+  /** results.qc_report.artifact_rejection_rate: percent of the recording's epochs rejected */
+  rejection?: number | string | null;
 }
 
 export interface UsageStats {
@@ -41,11 +43,28 @@ export interface MonthCount {
   files: number;
 }
 
+/**
+ * Upper edges (percent, exclusive) of the rejection bands; the last band is everything from 30 up.
+ * Over 30% rejected is where Squiggly treats an analysis as low confidence.
+ */
+export const REJECTION_EDGES = [5, 10, 20, 30] as const;
+export const REJECTION_LABELS = ['Under 5%', '5–10%', '10–20%', '20–30%', '30% or more'] as const;
+
+/** How noisy the source files were: analyzed files by share of epochs rejected as artifact. */
+export interface QualityStats {
+  /** files per band, in REJECTION_LABELS order */
+  bands: number[];
+  /** analyzed files that report a rejection rate */
+  assessed: number;
+  /** median rejection rate of those files, percent; null when none */
+  median: number | null;
+}
+
 /** Months the uploads chart covers, ending with the current one. */
 export const UPLOAD_MONTHS = 12;
 
 export interface DashboardSummary {
-  totals: UsageStats & { projects: number; uploadsByMonth: MonthCount[] };
+  totals: UsageStats & { projects: number; uploadsByMonth: MonthCount[]; quality: QualityStats };
   projects: Record<string, UsageStats>;
 }
 
@@ -84,14 +103,30 @@ export function summarize(
     return { month: d.toISOString().slice(0, 7), files: 0 };
   });
   const monthIndex = new Map(months.map((m, i) => [m.month, i]));
-  const totals = { ...empty(), projects: projectIds.length, uploadsByMonth: months };
+  const bands = REJECTION_LABELS.map(() => 0);
+  const rates: number[] = [];
+  const totals = {
+    ...empty(),
+    projects: projectIds.length,
+    uploadsByMonth: months,
+    quality: { bands, assessed: 0, median: null } as QualityStats,
+  };
   const counted = new Set<string>();
 
   for (const r of recordings) {
     const project = projects[r.project_id];
     if (!project || counted.has(r.id)) continue;
     counted.add(r.id);
-    const status = latest.get(r.id)?.status;
+    const analysis = latest.get(r.id);
+    const status = analysis?.status;
+    // Text or a missing value is not a rate; Number(null) would read as a clean 0
+    const raw = analysis?.rejection;
+    const rate = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+    if (status === 'completed' && Number.isFinite(rate) && rate >= 0) {
+      const band = REJECTION_EDGES.findIndex((edge) => rate < edge);
+      bands[band === -1 ? bands.length - 1 : band] += 1;
+      rates.push(rate);
+    }
     const bucket: keyof Pick<UsageStats, 'analyzed' | 'failed' | 'inProgress' | 'notAnalyzed'> =
       status === 'completed' ? 'analyzed' : status === 'failed' ? 'failed' : status === 'processing' ? 'inProgress' : 'notAnalyzed';
     const channels = num(r.n_channels);
@@ -104,6 +139,12 @@ export function summarize(
       stats.durationSeconds += num(r.duration_seconds);
       stats.bytes += num(r.file_size);
     }
+  }
+  rates.sort((a, b) => a - b);
+  totals.quality.assessed = rates.length;
+  if (rates.length > 0) {
+    const mid = rates.length >> 1;
+    totals.quality.median = rates.length % 2 ? rates[mid] : (rates[mid - 1] + rates[mid]) / 2;
   }
   return { totals, projects };
 }

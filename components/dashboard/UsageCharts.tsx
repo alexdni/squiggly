@@ -1,9 +1,9 @@
 'use client';
 
-import type { DashboardSummary } from '@/lib/dashboard-summary';
+import { REJECTION_LABELS, type DashboardSummary } from '@/lib/dashboard-summary';
 
-// The three charts under the dashboard's usage figures: how the files' analyses stand, uploads by
-// month, and the channel counts recorded. Plain HTML marks coloured by the --viz-* variables in
+// The charts under the dashboard's usage figures: how the files' analyses stand, how noisy the
+// source files were, uploads by month, and the channel counts recorded. Plain HTML marks coloured by the --viz-* variables in
 // globals.css, so they follow the light and dark themes. Every mark names its value on hover and
 // keyboard focus, and each chart lists its numbers in text as well.
 
@@ -59,6 +59,73 @@ function StatusChart({ totals }: { totals: Totals }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+// Rejection bands in REJECTION_LABELS order. Over 30% is where an analysis counts as low confidence.
+const QUALITY_BANDS = [
+  { tag: 'Clean', color: 'var(--viz-bar)', mark: '' },
+  { tag: 'Good', color: 'var(--viz-bar)', mark: '' },
+  { tag: 'Fair', color: 'var(--viz-bar)', mark: '' },
+  { tag: 'Noisy', color: 'var(--viz-warning)', mark: '!' },
+  { tag: 'Low confidence', color: 'var(--viz-critical)', mark: '✕' },
+] as const;
+
+function QualityChart({ totals }: { totals: Totals }) {
+  const { bands, assessed, median } = totals.quality;
+  const max = Math.max(1, ...bands);
+  const noisy = bands[3] + bands[4];
+  return (
+    <section className={CARD} aria-labelledby="usage-quality-title">
+      <div className="flex items-baseline justify-between gap-3">
+        <h4 id="usage-quality-title" className={TITLE}>Signal quality</h4>
+        {median !== null && <span className={`${NOTE} tabular-nums`}>Median {median.toFixed(1)}% rejected</span>}
+      </div>
+      <p className={NOTE}>Analyzed files by share of the recording rejected as artifact</p>
+      {assessed === 0 ? (
+        <p className="mt-4 text-sm text-gray-600">No analyzed files yet</p>
+      ) : (
+        <>
+          <ul className="mt-4 space-y-2">
+            {bands.map((files, i) => {
+              const band = QUALITY_BANDS[i];
+              return (
+                <li
+                  key={REJECTION_LABELS[i]}
+                  tabIndex={0}
+                  aria-label={`${REJECTION_LABELS[i]} rejected (${band.tag}): ${files} file${files === 1 ? '' : 's'}, ${percent(files, assessed)}`}
+                  className="group relative flex items-center gap-2 rounded-sm text-sm outline-hidden hover:bg-gray-100 focus-visible:bg-gray-100"
+                >
+                  <Tip>
+                    {REJECTION_LABELS[i]} rejected: {files.toLocaleString()} file{files === 1 ? '' : 's'} ({percent(files, assessed)})
+                  </Tip>
+                  <span className="w-24 shrink-0 text-gray-800">{REJECTION_LABELS[i]}</span>
+                  <span className="hidden w-28 shrink-0 text-xs text-gray-600 sm:block">
+                    {band.mark && <span aria-hidden="true">{band.mark} </span>}
+                    {band.tag}
+                  </span>
+                  <span className="flex h-3 flex-1 items-center">
+                    {files > 0 && (
+                      <span
+                        className="block h-full rounded-r-sm"
+                        style={{ width: `max(3px, ${(files / max) * 100}%)`, backgroundColor: band.color }}
+                      />
+                    )}
+                  </span>
+                  <span className="w-9 shrink-0 text-right font-semibold tabular-nums text-gray-800">{files.toLocaleString()}</span>
+                  <span className="w-10 shrink-0 text-right tabular-nums text-gray-600">{percent(files, assessed)}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className={`mt-3 ${NOTE}`}>
+            {noisy === 0
+              ? 'No file lost 20% or more of its recording.'
+              : `${noisy.toLocaleString()} of ${assessed.toLocaleString()} files (${percent(noisy, assessed)}) lost 20% or more: check electrode contact and movement at the source.`}
+          </p>
+        </>
+      )}
     </section>
   );
 }
@@ -168,8 +235,9 @@ function ChannelsChart({ totals }: { totals: Totals }) {
 
 export default function UsageCharts({ totals }: { totals: Totals }) {
   return (
-    <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
       <StatusChart totals={totals} />
+      <QualityChart totals={totals} />
       <UploadsChart totals={totals} />
       <ChannelsChart totals={totals} />
     </div>

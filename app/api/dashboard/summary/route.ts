@@ -1,14 +1,21 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDatabaseClient } from '@/lib/db';
-import type { DatabaseClient } from '@/lib/db/types';
+import { getDatabaseMode, type DatabaseClient } from '@/lib/db/types';
 import { summarize, type SummaryAnalysis, type SummaryRecording } from '@/lib/dashboard-summary';
 
 // GET /api/dashboard/summary - session and analysis counts for the signed-in user's own projects
-// (the ones GET /api/projects lists), per project and in total. Reads a few small columns only,
-// never analysis results.
+// (the ones GET /api/projects lists), per project and in total. Reads a few small columns and one
+// number from each analysis's results, never the results themselves.
 
 const PAGE = 1000;
+
+// One number out of the (large) results JSON: the share of epochs rejected. PostgREST and plain
+// SQL spell a JSON path with an alias differently.
+const REJECTION_COLUMN =
+  getDatabaseMode() === 'postgres'
+    ? "results->'qc_report'->'artifact_rejection_rate' AS rejection"
+    : 'rejection:results->qc_report->artifact_rejection_rate';
 
 /** All rows of `table` whose `column` is one of `values`, fetched in id chunks and pages. */
 async function fetchAll<T extends { id?: string }>(
@@ -49,7 +56,7 @@ export async function GET() {
       db, 'recordings', 'id, project_id, n_channels, duration_seconds, file_size, created_at', 'project_id', projectIds, 50
     );
     const analyses = await fetchAll<SummaryAnalysis & { id: string }>(
-      db, 'analyses', 'id, recording_id, status, created_at', 'recording_id', recordings.map((r) => r.id), 100
+      db, 'analyses', `id, recording_id, status, created_at, ${REJECTION_COLUMN}`, 'recording_id', recordings.map((r) => r.id), 100
     );
 
     return NextResponse.json(summarize(projectIds, recordings, analyses));

@@ -30,6 +30,38 @@ describe('summarize', () => {
   });
 });
 
+describe('quality', () => {
+  it('bands analyzed files by rejection rate and reports the median', () => {
+    const rates = [0, 4.99, 5, 9.9, 10, 19.99, 20, 29.9, 30, 87.5];
+    const recs = rates.map((_, i) => rec(`r${i}`, 'p1'));
+    const analyses = rates.map((rejection, i) => ({ recording_id: `r${i}`, status: 'completed', created_at: '2026-01-02', rejection }));
+    const { totals } = summarize(['p1'], recs, analyses);
+    expect(totals.quality.bands).toEqual([2, 2, 2, 2, 2]);
+    expect(totals.quality.assessed).toBe(10);
+    expect(totals.quality.median).toBe((10 + 19.99) / 2);
+  });
+
+  it('uses only the latest completed analysis that states a rate', () => {
+    const { totals } = summarize(
+      ['p1'],
+      [rec('a', 'p1'), rec('b', 'p1'), rec('c', 'p1'), rec('d', 'p1'), rec('e', 'p1')],
+      [
+        { recording_id: 'a', status: 'completed', created_at: '2026-01-01', rejection: 50 },
+        { recording_id: 'a', status: 'completed', created_at: '2026-01-02', rejection: '3.2' },
+        { recording_id: 'b', status: 'failed', created_at: '2026-01-02', rejection: 40 },
+        { recording_id: 'c', status: 'completed', created_at: '2026-01-02', rejection: null },
+        { recording_id: 'd', status: 'completed', created_at: '2026-01-02' },
+        { recording_id: 'e', status: 'completed', created_at: '2026-01-02', rejection: 'n/a' },
+      ]
+    );
+    expect(totals.quality).toEqual({ bands: [1, 0, 0, 0, 0], assessed: 1, median: 3.2 });
+  });
+
+  it('is empty when nothing is analyzed', () => {
+    expect(summarize(['p1'], [rec('a', 'p1')], []).totals.quality).toEqual({ bands: [0, 0, 0, 0, 0], assessed: 0, median: null });
+  });
+});
+
 describe('uploadsByMonth', () => {
   it('covers the last 12 months in order and counts uploads in each', () => {
     const now = new Date('2026-03-15T12:00:00Z');
