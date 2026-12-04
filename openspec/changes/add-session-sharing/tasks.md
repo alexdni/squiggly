@@ -10,6 +10,6 @@
 - [x] 1.9 Unit tests for access, limits and the email
 
 ## 2. Rollout
-- [ ] 2.1 Apply `supabase/migrations/add_recording_shares.sql` to the Supabase project
-- [ ] 2.2 Confirm `RESEND_API_KEY` is available to the deployment (Preview and Production)
-- [ ] 2.3 End-to-end check on the dev preview: share, email, open as an existing user, open as a new user, remove
+- [x] 2.1 Apply `supabase/migrations/add_recording_shares.sql` to the Supabase project (applied 2026-12-04)
+- [x] 2.2 Confirm `RESEND_API_KEY` is available to the deployment (Preview and Production)
+- [x] 2.3 End-to-end check on the dev preview: share, email, open as an existing user, open as a new user, remove (2026-12-04, temporary accounts)
