@@ -8,6 +8,28 @@ const DEFAULT_FROM = 'Squiggly <noreply@squiggly.alexni.ai>';
 const LOGO_URL = 'https://squiggly.alexni.ai/squiggly-logo.png';
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
+/**
+ * The site an emailed link points at. The request's own origin is used only when it is one of this
+ * deployment's known addresses (so a share made on a preview opens that preview); anything else,
+ * such as a forged Host header behind a proxy, falls back to the configured site.
+ */
+export function shareLinkOrigin(requestUrl: string, env: Record<string, string | undefined> = process.env): string {
+  const toOrigin = (value: string | undefined): string | null => {
+    if (!value) return null;
+    try {
+      return new URL(/^https?:\/\//.test(value) ? value : `https://${value}`).origin;
+    } catch {
+      return null;
+    }
+  };
+  // Vercel sets the VERCEL_* host names itself; NEXT_PUBLIC_APP_URL is the operator's
+  const canonical = toOrigin(env.VERCEL_PROJECT_PRODUCTION_URL) ?? toOrigin(env.NEXT_PUBLIC_APP_URL);
+  const known = [canonical, toOrigin(env.NEXT_PUBLIC_APP_URL), toOrigin(env.VERCEL_BRANCH_URL), toOrigin(env.VERCEL_URL)];
+  const requested = toOrigin(requestUrl);
+  if (requested && known.includes(requested)) return requested;
+  return canonical ?? 'http://localhost:3000';
+}
+
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }

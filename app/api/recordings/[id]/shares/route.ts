@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDatabaseClient } from '@/lib/db';
 import { checkProjectPermission } from '@/lib/rbac';
-import { sendShareEmail } from '@/lib/server/shareEmail';
+import { sendShareEmail, shareLinkOrigin } from '@/lib/server/shareEmail';
 import {
   createShare,
   isUuid,
@@ -70,8 +70,7 @@ export async function POST(request: Request, props: Props) {
     }
 
     // One invitation per share: sharing again with the same person sends nothing more
-    // The site the sharer is on, so a link made on a preview deployment opens that deployment
-    const origin = new URL(request.url).origin;
+    const origin = shareLinkOrigin(request.url);
     const emailSent = result.created
       ? await sendShareEmail(email, auth.user.email, `${origin}/shared/${result.share.id}`)
       : false;

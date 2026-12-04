@@ -24,7 +24,7 @@ import {
   shareDestination,
   type SessionUser,
 } from '../shares';
-import { escapeHtml, shareEmail } from '../shareEmail';
+import { escapeHtml, shareEmail, shareLinkOrigin } from '../shareEmail';
 
 type Row = Record<string, unknown>;
 
@@ -273,5 +273,27 @@ describe('shareEmail', () => {
   });
   it('escapes the five HTML characters', () => {
     expect(escapeHtml(`&<>"'`)).toBe('&amp;&lt;&gt;&quot;&#39;');
+  });
+});
+
+describe('shareLinkOrigin', () => {
+  const env = {
+    VERCEL_PROJECT_PRODUCTION_URL: 'app.example.com',
+    VERCEL_BRANCH_URL: 'app-git-dev-team.vercel.app',
+    VERCEL_URL: 'app-abc123-team.vercel.app',
+  };
+  it('keeps the request origin when it is one of the deployment\'s own addresses', () => {
+    expect(shareLinkOrigin('https://app.example.com/api/x', env)).toBe('https://app.example.com');
+    expect(shareLinkOrigin('https://app-git-dev-team.vercel.app/api/x', env)).toBe('https://app-git-dev-team.vercel.app');
+    expect(shareLinkOrigin('https://app-abc123-team.vercel.app/api/x', env)).toBe('https://app-abc123-team.vercel.app');
+  });
+  it('falls back to the production address for any other host', () => {
+    expect(shareLinkOrigin('https://evil.example/api/x', env)).toBe('https://app.example.com');
+    expect(shareLinkOrigin('http://app.example.com/api/x', env)).toBe('https://app.example.com');
+    expect(shareLinkOrigin('not a url', env)).toBe('https://app.example.com');
+  });
+  it('uses the configured app URL off Vercel', () => {
+    expect(shareLinkOrigin('http://evil.example/x', { NEXT_PUBLIC_APP_URL: 'http://eeg.lab:3000/' })).toBe('http://eeg.lab:3000');
+    expect(shareLinkOrigin('http://eeg.lab:3000/x', { NEXT_PUBLIC_APP_URL: 'http://eeg.lab:3000/' })).toBe('http://eeg.lab:3000');
   });
 });
