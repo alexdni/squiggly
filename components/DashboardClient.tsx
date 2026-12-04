@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import SquigglyLogo from '@/components/SquigglyLogo';
 import ThemeToggle from '@/components/ThemeToggle';
+import UsageCharts from '@/components/dashboard/UsageCharts';
 import { channelLabel, formatBytes, formatHours, type DashboardSummary, type UsageStats } from '@/lib/dashboard-summary';
 
 interface DashboardClientProps {
@@ -158,12 +159,6 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
   };
 
   const totals = summary?.totals;
-  const channelMix = totals
-    ? Object.entries(totals.channels)
-        .sort((a, b) => b[1] - a[1])
-        .map(([count, files]) => `${count} ch (${files})`)
-        .join(', ')
-    : '';
 
   return (
     <main className="min-h-screen bg-neuro-light">
@@ -279,12 +274,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
                 <StatTile label="Recording time" value={formatHours(totals.durationSeconds)} />
                 <StatTile label="Storage" value={formatBytes(totals.bytes)} note="Uploaded files" />
               </dl>
-              {totals.sessions > 0 && (
-                <p className={`mt-3 text-sm ${MUTED}`}>
-                  {totals.inProgress.toLocaleString()} in progress · {totals.notAnalyzed.toLocaleString()} not analyzed
-                  {channelMix && <> · Channel counts: {channelMix}</>}
-                </p>
-              )}
+              {totals.sessions > 0 && <UsageCharts totals={totals} />}
             </>
           )}
         </section>

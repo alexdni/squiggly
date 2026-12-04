@@ -46,7 +46,7 @@ export async function GET() {
     const projectIds = ((owned as { id: string }[] | null) ?? []).map((p) => p.id);
 
     const recordings = await fetchAll<SummaryRecording>(
-      db, 'recordings', 'id, project_id, n_channels, duration_seconds, file_size', 'project_id', projectIds, 50
+      db, 'recordings', 'id, project_id, n_channels, duration_seconds, file_size, created_at', 'project_id', projectIds, 50
     );
     const analyses = await fetchAll<SummaryAnalysis & { id: string }>(
       db, 'analyses', 'id, recording_id, status, created_at', 'recording_id', recordings.map((r) => r.id), 100

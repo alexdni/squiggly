@@ -7,6 +7,8 @@ export interface SummaryRecording {
   n_channels: number | null;
   duration_seconds: number | string | null;
   file_size: number | string | null;
+  /** upload time, ISO */
+  created_at?: string | null;
 }
 
 export interface SummaryAnalysis {
@@ -32,8 +34,18 @@ export interface UsageStats {
   bytes: number;
 }
 
+/** Files uploaded in one calendar month (UTC). */
+export interface MonthCount {
+  /** 'YYYY-MM' */
+  month: string;
+  files: number;
+}
+
+/** Months the uploads chart covers, ending with the current one. */
+export const UPLOAD_MONTHS = 12;
+
 export interface DashboardSummary {
-  totals: UsageStats & { projects: number };
+  totals: UsageStats & { projects: number; uploadsByMonth: MonthCount[] };
   projects: Record<string, UsageStats>;
 }
 
@@ -57,7 +69,8 @@ const num = (value: number | string | null): number => {
 export function summarize(
   projectIds: string[],
   recordings: SummaryRecording[],
-  analyses: SummaryAnalysis[]
+  analyses: SummaryAnalysis[],
+  now: Date = new Date()
 ): DashboardSummary {
   const latest = new Map<string, SummaryAnalysis>();
   for (const a of analyses) {
@@ -66,7 +79,12 @@ export function summarize(
   }
 
   const projects: Record<string, UsageStats> = Object.fromEntries(projectIds.map((id) => [id, empty()]));
-  const totals = { ...empty(), projects: projectIds.length };
+  const months: MonthCount[] = Array.from({ length: UPLOAD_MONTHS }, (_, i) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (UPLOAD_MONTHS - 1 - i), 1));
+    return { month: d.toISOString().slice(0, 7), files: 0 };
+  });
+  const monthIndex = new Map(months.map((m, i) => [m.month, i]));
+  const totals = { ...empty(), projects: projectIds.length, uploadsByMonth: months };
   const counted = new Set<string>();
 
   for (const r of recordings) {
@@ -77,6 +95,8 @@ export function summarize(
     const bucket: keyof Pick<UsageStats, 'analyzed' | 'failed' | 'inProgress' | 'notAnalyzed'> =
       status === 'completed' ? 'analyzed' : status === 'failed' ? 'failed' : status === 'processing' ? 'inProgress' : 'notAnalyzed';
     const channels = num(r.n_channels);
+    const month = monthIndex.get((r.created_at ?? '').slice(0, 7));
+    if (month !== undefined) months[month].files += 1;
     for (const stats of [project, totals]) {
       stats.sessions += 1;
       stats[bucket] += 1;

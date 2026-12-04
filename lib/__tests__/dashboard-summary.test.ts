@@ -30,6 +30,24 @@ describe('summarize', () => {
   });
 });
 
+describe('uploadsByMonth', () => {
+  it('covers the last 12 months in order and counts uploads in each', () => {
+    const now = new Date('2026-03-15T12:00:00Z');
+    const at = (id: string, created_at: string) => ({ ...rec(id, 'p1'), created_at });
+    const { totals } = summarize(
+      ['p1'],
+      [at('a', '2026-03-01T00:00:00Z'), at('b', '2026-03-31T23:59:59Z'), at('c', '2025-04-10T00:00:00Z'), at('old', '2025-03-31T23:00:00Z'), rec('undated', 'p1')],
+      [],
+      now
+    );
+    expect(totals.uploadsByMonth).toHaveLength(12);
+    expect(totals.uploadsByMonth[0]).toEqual({ month: '2025-04', files: 1 });
+    expect(totals.uploadsByMonth[11]).toEqual({ month: '2026-03', files: 2 });
+    expect(totals.uploadsByMonth.reduce((n, m) => n + m.files, 0)).toBe(3);
+    expect(totals.sessions).toBe(5);
+  });
+});
+
 describe('labels', () => {
   it('channelLabel', () => {
     expect(channelLabel({})).toBeNull();

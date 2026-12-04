@@ -85,6 +85,23 @@
   }
 }
 
+/* Dashboard usage charts (components/dashboard/UsageCharts.tsx). Each theme has its own steps,
+   checked against the card surface; red and green are never adjacent in the status bar. */
+:root {
+  --viz-good: #0aac23;
+  --viz-critical: #dc3c3d;
+  --viz-progress: #257de0;
+  --viz-neutral: #8b8fa3;
+  --viz-bar: #773dff;
+  --viz-axis: #c9c4dc;
+}
+.dark {
+  --viz-progress: #338ced;
+  --viz-neutral: #aaa3c2;
+  --viz-bar: #9887ef;
+  --viz-axis: #4a3b78;
+}
+
 /* While the analysis page is being exported, scroll boxes show all their rows */
 [data-exporting] [data-export-expand] {
   max-height: none;
