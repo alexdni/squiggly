@@ -9,10 +9,14 @@ one for work, cannot get in.
 - A new `/signup` page creates an account from an email address and a password (at least 8
   characters, entered twice). The address must be confirmed from an emailed link before the
   account can sign in.
-- A new `/forgot-password` page emails a single-use link; the link opens `/reset-password`, where
-  a new password is set and the user continues signed in.
-- `/auth/callback` accepts the emailed links as well as the Google return, and sends a failed or
-  expired link back to the login page with a notice instead of on to the app.
+- A new `/forgot-password` page emails a single-use link, which leads to `/reset-password`. That
+  page names the account, sets the new password and returns to the login page signed out.
+- Emailed links open a new `/auth/confirm` page that redeems nothing until its button is pressed,
+  so a link opened by a mail scanner, or sent by someone else, has no effect on arrival. The links
+  are valid for Supabase's email-link lifetime and work in any browser. Confirming an address
+  does not sign the browser in.
+- `/auth/callback` stays the Google return only, and sends a failed sign-in back to the login page
+  with a notice instead of on to the app.
 - Messages never say whether an address has an account: a wrong email and a wrong password read
   the same, and sign-up and reset requests show the same confirmation either way.
 - The Docker local mode keeps its own login; the new pages redirect to it there.
@@ -20,9 +24,12 @@ one for work, cannot get in.
 ## Impact
 - Affected specs: `email-password-auth` (new).
 - Affected code: `app/login/page.tsx`, `app/signup/`, `app/forgot-password/`,
-  `app/reset-password/`, `app/auth/callback/route.ts`, `components/auth/`,
-  `lib/auth/password-policy.ts`, `lib/auth/auth-messages.ts`.
+  `app/reset-password/`, `app/auth/confirm/`, `app/auth/callback/route.ts`, `components/auth/`,
+  `lib/auth/password-policy.ts`, `lib/auth/auth-messages.ts`, `lib/auth/email-links.ts`,
+  `lib/supabase-middleware.ts`, `next.config.js` (no framing of the link pages).
 - No schema change. Accounts, password hashing, confirmation and reset tokens are Supabase Auth's.
 - Supabase project settings this depends on: the Email provider on with "Confirm email" required
-  (both already so), every deployed origin's `/auth/callback` in the redirect allow-list, and a
-  custom SMTP sender before real use (the built-in sender is limited to a few emails an hour).
+  (both already so); every deployed origin in the redirect allow-list as `https://<origin>/**`;
+  the Confirm signup and Reset password email templates linking to
+  `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email` and `...&type=recovery`; and a custom
+  SMTP sender before real use (the built-in sender is limited to a few emails an hour).

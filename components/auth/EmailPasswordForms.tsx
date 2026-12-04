@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase-client';
 import { DEFAULT_REDIRECT, safeRedirect } from '@/lib/safe-redirect';
 import { MIN_PASSWORD_LENGTH, passwordProblem } from '@/lib/auth/password-policy';
 import { authErrorMessage, EMAIL_NOT_CONFIRMED, LOGIN_NOTICES } from '@/lib/auth/auth-messages';
+import { confirmUrl, type EmailLinkType } from '@/lib/auth/email-links';
 import { Field, Message, PRIMARY_BUTTON, TEXT_LINK } from './fields';
 
 const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters.`;
@@ -18,8 +19,9 @@ function useReturnPath() {
   return { redirectTo, query };
 }
 
-function callbackUrl(returnPath: string) {
-  return `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(returnPath)}`;
+/** Where the emailed link opens: the confirm page on the site the request came from. */
+function emailLinkTarget() {
+  return confirmUrl(window.location.origin);
 }
 
 export function SignInForm() {
@@ -62,7 +64,7 @@ export function SignInForm() {
       const { error } = await createClient().auth.resend({
         type: 'signup',
         email: email.trim(),
-        options: { emailRedirectTo: callbackUrl(redirectTo) },
+        options: { emailRedirectTo: emailLinkTarget() },
       });
       if (error) {
         setError(authErrorMessage(error));
@@ -152,7 +154,7 @@ export function SignUpForm() {
       const { data, error } = await createClient().auth.signUp({
         email: address,
         password,
-        options: { emailRedirectTo: callbackUrl(redirectTo) },
+        options: { emailRedirectTo: emailLinkTarget() },
       });
       if (error) {
         setError(authErrorMessage(error));
@@ -249,7 +251,7 @@ export function ForgotPasswordForm() {
     try {
       const address = email.trim();
       const { error } = await createClient().auth.resetPasswordForEmail(address, {
-        redirectTo: callbackUrl('/reset-password'),
+        redirectTo: emailLinkTarget(),
       });
       if (error) {
         setError(authErrorMessage(error));
@@ -299,22 +301,23 @@ export function ForgotPasswordForm() {
 
 export function ResetPasswordForm() {
   const router = useRouter();
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  // undefined while checking, null when not signed in, otherwise the account's email address.
+  const [account, setAccount] = useState<string | null | undefined>(undefined);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The emailed link signs the user in through /auth/callback before landing here.
+  // The emailed link signs the user in on the confirm page before sending them here.
   useEffect(() => {
     let cancelled = false;
     createClient()
       .auth.getUser()
       .then(({ data }) => {
-        if (!cancelled) setSignedIn(Boolean(data.user));
+        if (!cancelled) setAccount(data.user ? (data.user.email ?? '') : null);
       })
       .catch(() => {
-        if (!cancelled) setSignedIn(false);
+        if (!cancelled) setAccount(null);
       });
     return () => {
       cancelled = true;
@@ -331,12 +334,15 @@ export function ResetPasswordForm() {
     setBusy(true);
     setError(null);
     try {
-      const { error } = await createClient().auth.updateUser({ password });
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({ password });
       if (error) {
         setError(authErrorMessage(error));
         return;
       }
-      router.push(DEFAULT_REDIRECT);
+      // End the session the link opened, so the new password is what signs the user in.
+      await supabase.auth.signOut({ scope: 'local' });
+      router.push('/login?notice=password-updated');
       router.refresh();
     } catch (err) {
       console.error(err);
@@ -346,11 +352,11 @@ export function ResetPasswordForm() {
     }
   };
 
-  if (signedIn === null) {
+  if (account === undefined) {
     return <p className="text-center text-sm text-gray-500">Checking your link...</p>;
   }
 
-  if (!signedIn) {
+  if (account === null) {
     return (
       <div className="space-y-4">
         <Message tone="error">This reset link has expired or was already used.</Message>
@@ -365,6 +371,10 @@ export function ResetPasswordForm() {
 
   return (
     <form onSubmit={save} className="space-y-4">
+      <p className="text-sm text-gray-700">
+        Setting a new password for <strong className="break-all">{account}</strong>. If this is not
+        your account, close this page.
+      </p>
       {error && <Message tone="error">{error}</Message>}
       <Field
         id="new-password"
@@ -388,5 +398,72 @@ export function ResetPasswordForm() {
         {busy ? 'Saving...' : 'Set new password'}
       </button>
     </form>
+  );
+}
+
+/**
+ * The page an emailed link opens. Nothing is redeemed until the button is pressed, in this
+ * browser, by the person looking at it.
+ */
+export function ConfirmEmailLink({ tokenHash, type }: { tokenHash: string | null; type: EmailLinkType | null }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(!tokenHash || !type);
+
+  const redeem = async () => {
+    if (!tokenHash || !type) return;
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+      if (error) {
+        setFailed(true);
+        return;
+      }
+      if (type === 'recovery') {
+        router.replace('/reset-password');
+      } else {
+        // Confirming an address proves who owns it, not who is at this browser: sign in to go on.
+        await supabase.auth.signOut({ scope: 'local' });
+        router.replace('/login?notice=confirmed');
+      }
+      router.refresh();
+    } catch (err) {
+      console.error(err);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (failed) {
+    return (
+      <div className="space-y-4">
+        <Message tone="error">This link has expired or was already used.</Message>
+        <p className="text-center text-sm text-gray-700">
+          <Link href="/forgot-password" className={TEXT_LINK}>
+            Request a password reset
+          </Link>{' '}
+          or{' '}
+          <Link href="/login" className={TEXT_LINK}>
+            go to sign in
+          </Link>
+          , where an unconfirmed account can ask for a new confirmation email.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-700 text-center">
+        {type === 'recovery'
+          ? 'Continue to choose a new password for your Squiggly account.'
+          : 'Confirm that this email address is yours to finish creating your Squiggly account.'}
+      </p>
+      <button type="button" onClick={redeem} disabled={busy} className={PRIMARY_BUTTON}>
+        {busy ? 'One moment...' : type === 'recovery' ? 'Continue' : 'Confirm email address'}
+      </button>
+    </div>
   );
 }

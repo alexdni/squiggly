@@ -32,7 +32,7 @@ export function authErrorMessage(error: AuthErrorLike): string {
   return 'Something went wrong. Try again.';
 }
 
-/** Notices the login page shows for `?notice=`, set by the callback route. */
+/** Notices the login page shows for `?notice=`, set by the callback route and the email-link pages. */
 export const LOGIN_NOTICES: Record<string, { tone: 'error' | 'info'; text: string }> = {
   'link-failed': {
     tone: 'error',

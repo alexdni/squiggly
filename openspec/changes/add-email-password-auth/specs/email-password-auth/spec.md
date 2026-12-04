@@ -11,6 +11,15 @@ The hosted app SHALL let a person create an account with an email address and a 
 - **WHEN** the password is under 8 characters or the two entries differ
 - **THEN** the form says so and no account is requested
 
+#### Scenario: Confirm the address
+- **GIVEN** a confirmation email
+- **WHEN** its link is opened and the button on the page is pressed
+- **THEN** the address is confirmed and the user is sent to the login page, not signed in
+
+#### Scenario: Link opened without pressing the button
+- **WHEN** a confirmation or reset link is only opened, for example by a mail scanner
+- **THEN** the link is not used up, nothing is confirmed and nobody is signed in
+
 #### Scenario: Sign in
 - **GIVEN** a confirmed account
 - **WHEN** the correct email address and password are submitted on the login page
@@ -36,13 +45,17 @@ The hosted app SHALL let a user who has forgotten their password set a new one t
 - **THEN** the page confirms a link was sent if the address has an account, whether or not it does
 
 #### Scenario: Set a new password
-- **GIVEN** a user who opened a valid reset link
-- **WHEN** they enter a new password of at least 8 characters twice
-- **THEN** the password is changed and they continue to the dashboard signed in
+- **GIVEN** a user who opened a valid reset link and pressed its button
+- **WHEN** they enter a new password of at least 8 characters twice on a page that names the account
+- **THEN** the password is changed and they are returned to the login page to sign in with it
 
 #### Scenario: Expired or used link
 - **WHEN** a reset or confirmation link that is expired, already used or malformed is opened
-- **THEN** the user lands on the login page with a notice, and is not signed in
+- **THEN** the page says the link is no longer valid and nobody is signed in
+
+#### Scenario: Link opened later or on another device
+- **WHEN** a link is opened in a different browser from the one that asked for it, within the link's lifetime
+- **THEN** it works the same
 
 #### Scenario: Reset page without a link
 - **WHEN** the reset page is opened by someone who is not signed in

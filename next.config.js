@@ -1,5 +1,6 @@
-// The OAuth consent and connected-apps pages carry Approve/Revoke controls: never let another site
-// frame them (clickjacking).
+// The OAuth consent and connected-apps pages carry Approve/Revoke controls, and the email-link
+// pages a button that redeems a link or sets a password: never let another site frame them
+// (clickjacking).
 const NO_FRAMING = [
   { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -11,6 +12,8 @@ const nextConfig = {
     return [
       { source: '/oauth/consent', headers: NO_FRAMING },
       { source: '/settings/connected-apps', headers: NO_FRAMING },
+      { source: '/auth/confirm', headers: NO_FRAMING },
+      { source: '/reset-password', headers: NO_FRAMING },
     ]
   },
   experimental: {

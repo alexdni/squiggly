@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
 import { safeRedirect } from '@/lib/safe-redirect';
+import { CONFIRM_PATH } from '@/lib/auth/email-links';
 
 // Check if we're in local auth mode
 function isLocalAuthMode(): boolean {
@@ -135,6 +136,13 @@ async function updateSessionSupabase(request: NextRequest) {
 }
 
 export async function updateSession(request: NextRequest) {
+  // An emailed link whose return address was not on Supabase's allow-list is built on the site
+  // root instead: pass it on to the page that handles it.
+  if (request.nextUrl.pathname === '/' && request.nextUrl.searchParams.has('token_hash')) {
+    const url = request.nextUrl.clone();
+    url.pathname = CONFIRM_PATH;
+    return NextResponse.redirect(url);
+  }
   if (isLocalAuthMode()) {
     return updateSessionLocal(request);
   }

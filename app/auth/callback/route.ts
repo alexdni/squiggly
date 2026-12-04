@@ -3,11 +3,10 @@ import { NextResponse } from 'next/server';
 import { safeRedirect } from '@/lib/safe-redirect';
 
 /**
- * Where Google sign-in and emailed links (confirm address, reset password) land, each carrying a
- * PKCE `code`. The code only exchanges in the browser that started the flow, which holds the
- * verifier cookie, so a link made by someone else cannot sign this browser into their account.
- * Do not add a `token_hash` branch here: it has no such binding. Only a successful exchange
- * continues to the return path; anything else goes back to the login page with a notice.
+ * Where Google sign-in returns, carrying a PKCE `code` that only exchanges in the browser that
+ * started the sign-in. Emailed links do not come here: they open /auth/confirm (see
+ * lib/auth/email-links.ts). Do not redeem a `token_hash` in this GET handler; it would sign in
+ * whoever opens the link. Only a successful exchange continues to the return path.
  */
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
