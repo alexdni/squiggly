@@ -13,7 +13,6 @@ const nextConfig = {
       { source: '/oauth/consent', headers: NO_FRAMING },
       { source: '/settings/connected-apps', headers: NO_FRAMING },
       { source: '/auth/confirm', headers: NO_FRAMING },
-      { source: '/reset-password', headers: NO_FRAMING },
     ]
   },
   experimental: {

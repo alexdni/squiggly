@@ -45,9 +45,13 @@ The hosted app SHALL let a user who has forgotten their password set a new one t
 - **THEN** the page confirms a link was sent if the address has an account, whether or not it does
 
 #### Scenario: Set a new password
-- **GIVEN** a user who opened a valid reset link and pressed its button
-- **WHEN** they enter a new password of at least 8 characters twice on a page that names the account
-- **THEN** the password is changed and they are returned to the login page to sign in with it
+- **GIVEN** a user who opened a valid reset link
+- **WHEN** they enter a new password of at least 8 characters twice and submit
+- **THEN** the password is changed and they are returned to the login page, not signed in, to sign in with it
+
+#### Scenario: Reset link opened and abandoned
+- **WHEN** a reset link is opened and the page is left without setting a password
+- **THEN** the browser is not signed in to the link's account
 
 #### Scenario: Expired or used link
 - **WHEN** a reset or confirmation link that is expired, already used or malformed is opened
@@ -56,7 +60,3 @@ The hosted app SHALL let a user who has forgotten their password set a new one t
 #### Scenario: Link opened later or on another device
 - **WHEN** a link is opened in a different browser from the one that asked for it, within the link's lifetime
 - **THEN** it works the same
-
-#### Scenario: Reset page without a link
-- **WHEN** the reset page is opened by someone who is not signed in
-- **THEN** it offers to send a new link and shows no password form

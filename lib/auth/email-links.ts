@@ -4,8 +4,8 @@
 //   {{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email      (Confirm signup)
 //   {{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery   (Reset password)
 // so it opens CONFIRM_PATH on the origin that asked for the email. That page does nothing until
-// the user presses its button: a link opened by a mail scanner, or sent by someone else, is not
-// redeemed on arrival. The default template's PKCE link is not used because its sign-in step
+// the user submits it: a link opened by a mail scanner, or sent by someone else, is not redeemed
+// on arrival. The link is not tied to a browser, so the page never leaves a session behind. The default template's PKCE link is not used because its sign-in step
 // expires a few minutes after the email is requested.
 
 export const CONFIRM_PATH = '/auth/confirm';

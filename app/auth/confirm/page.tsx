@@ -17,7 +17,7 @@ export default async function Page({
   const type = emailLinkType(typeof params.type === 'string' ? params.type : null);
 
   return (
-    <AuthCard subtitle={type === 'recovery' ? 'Reset your password' : 'Confirm your email address'}>
+    <AuthCard subtitle={type === 'recovery' ? 'Choose a new password' : 'Confirm your email address'}>
       <ConfirmEmailLink tokenHash={tokenHash} type={type} />
     </AuthCard>
   );
