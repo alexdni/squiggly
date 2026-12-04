@@ -29,7 +29,8 @@ function parseSegment(v: unknown): Segment | null | undefined {
 // PATCH /api/recordings/[id] - Update editable recording fields: the TheraQ phase role and the
 // EO/EC labels ({ labels: { eo: { start, end } | null, ec: { start, end } | null } }). New labels
 // leave the existing analysis stale; the caller re-runs it.
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+export async function PATCH(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -103,10 +104,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 }
 
 // DELETE /api/recordings/[id] - Delete a recording
-export async function DELETE(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
 

@@ -21,10 +21,8 @@ interface RecordingRow {
 export const maxDuration = 300;
 
 // GET /api/projects/[id]/theraq-analysis - list TheraQ analyses for a project
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -53,10 +51,8 @@ export async function GET(
 }
 
 // POST /api/projects/[id]/theraq-analysis - create and start a TheraQ four-phase analysis
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) {

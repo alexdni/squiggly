@@ -23,11 +23,12 @@ function Unavailable() {
   );
 }
 
-export default async function ConsentPage({
-  searchParams,
-}: {
-  searchParams: { authorization_id?: string | string[]; error?: string | string[] };
-}) {
+export default async function ConsentPage(
+  props: {
+    searchParams: Promise<{ authorization_id?: string | string[]; error?: string | string[] }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   if (isLocalAuthMode()) notFound();
 
   if (searchParams.authorization_id === undefined) notFound();

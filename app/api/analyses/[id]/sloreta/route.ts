@@ -9,7 +9,8 @@ import type { SloretaResults } from '@/lib/analysis-results';
  * GET /api/analyses/[id]/sloreta - the analysis's sLORETA values as little-endian Float32,
  * laid out [condition][band][voxel] as described by results.sloreta.
  */
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -19,7 +19,8 @@ import {
  * Merged into `analyses.config.event_reviews`; dismissals reach the engine on the next run.
  * Same edit permission as PATCH /api/analyses/[id] (owner or collaborator; viewers get 403).
  */
-export async function PUT(request: Request, { params }: { params: { id: string } }) {
+export async function PUT(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) {

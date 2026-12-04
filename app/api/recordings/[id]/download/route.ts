@@ -12,7 +12,8 @@ const URL_TTL_SECONDS = 600;
  * in-browser EEG viewer. Works with Supabase and local storage. The path comes from the database
  * row, never from the client.
  */
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

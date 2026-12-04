@@ -14,10 +14,8 @@ interface AnalysisData {
 }
 
 // DELETE /api/projects/[id] - Delete a project and all its data
-export async function DELETE(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
 

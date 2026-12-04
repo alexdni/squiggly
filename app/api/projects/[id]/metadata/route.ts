@@ -7,10 +7,8 @@ import type { ClientMetadata, Gender } from '@/types/database';
  * Update project client metadata
  * PATCH /api/projects/:id/metadata
  */
-export async function PATCH(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const supabase = await createClient();
 
@@ -131,10 +129,8 @@ export async function PATCH(
  * Get project client metadata
  * GET /api/projects/:id/metadata
  */
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const supabase = await createClient();
 

@@ -5,7 +5,7 @@ import { cssGradient, formatTick, type Colormap, type Scale } from './topo';
 import { CANVAS_SIZE, drawTopo, qeegSequential, toTopoElectrodes } from './topoRender';
 
 /** Tracks an element's content width (CSS px) with a ResizeObserver. */
-export function useElementWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
+export function useElementWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {

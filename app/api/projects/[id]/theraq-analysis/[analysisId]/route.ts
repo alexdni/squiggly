@@ -6,8 +6,9 @@ import { checkProjectPermission } from '@/lib/rbac';
 // GET /api/projects/[id]/theraq-analysis/[analysisId] - fetch a TheraQ analysis (status + results)
 export async function GET(
   request: Request,
-  { params }: { params: { id: string; analysisId: string } }
+  props: { params: Promise<{ id: string; analysisId: string }> }
 ) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) {

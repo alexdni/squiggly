@@ -101,9 +101,9 @@ beforeEach(() => {
 });
 
 const put = (body: unknown, id = A) =>
-  PUT(new Request('http://x', { method: 'PUT', body: JSON.stringify(body) }), { params: { id } });
+  PUT(new Request('http://x', { method: 'PUT', body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
 const patch = (body: unknown) =>
-  PATCH(new Request('http://x', { method: 'PATCH', body: JSON.stringify(body) }), { params: { id: A } });
+  PATCH(new Request('http://x', { method: 'PATCH', body: JSON.stringify(body) }), { params: Promise.resolve({ id: A }) });
 
 describe('PUT /api/analyses/[id]/event-reviews', () => {
   it.each([

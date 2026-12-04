@@ -14,10 +14,8 @@ function isRunning(row: { status?: unknown; started_at?: unknown }): boolean {
   return row.status === 'processing' && Date.now() - startedAt < STALE_MS;
 }
 
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
 
@@ -78,10 +76,8 @@ export async function GET(
  * Status transitions to processing/completed/failed and `results` are written only by the
  * server-side analysis job, never by clients.
  */
-export async function PATCH(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
 
@@ -191,10 +187,8 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
 

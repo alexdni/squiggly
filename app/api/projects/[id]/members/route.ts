@@ -4,10 +4,8 @@ import { checkProjectPermission, canAssignRole, getUserProjectRole } from '@/lib
 import type { ProjectRole } from '@/types/database';
 
 // GET /api/projects/:id/members - List project members
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const supabase = await createClient();
     const {
@@ -77,10 +75,8 @@ export async function GET(
 }
 
 // POST /api/projects/:id/members - Add a member to project
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const supabase = await createClient();
     const {
@@ -168,10 +164,8 @@ export async function POST(
 }
 
 // DELETE /api/projects/:id/members/:memberId - Remove a member
-export async function DELETE(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const supabase = await createClient();
     const {

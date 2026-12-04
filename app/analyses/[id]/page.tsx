@@ -6,12 +6,13 @@ import { checkProjectPermission } from '@/lib/rbac';
 import { withRecordingCondition } from '@/lib/server/relabel';
 
 interface AnalysisPageProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
-export default async function AnalysisPage({ params }: AnalysisPageProps) {
+export default async function AnalysisPage(props: AnalysisPageProps) {
+  const params = await props.params;
   const user = await getCurrentUser();
 
   if (!user) {

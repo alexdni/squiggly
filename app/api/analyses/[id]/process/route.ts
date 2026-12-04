@@ -17,7 +17,8 @@ export const maxDuration = 300;
  * Validates access, marks the analysis `processing`, and runs the server-side pipeline in the
  * background. Responds 202 immediately; the client polls GET /api/analyses/[id] for the outcome.
  */
-export async function POST(_request: Request, { params }: { params: { id: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

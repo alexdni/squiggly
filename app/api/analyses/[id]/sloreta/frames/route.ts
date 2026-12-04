@@ -30,7 +30,8 @@ async function loadSpectra(path: string): Promise<Float32Array> {
  * band: `count` Float32 frame maxima (-1 for a rejected window), then `count` × voxel bytes,
  * value ≈ byte / 255 × frame maximum.
  */
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

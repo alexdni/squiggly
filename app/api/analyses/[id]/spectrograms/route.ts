@@ -12,7 +12,8 @@ import type { AnalysisResults, Condition, SpectrogramData } from '@/lib/analysis
  * file. Results filed under the other condition (an unlabelled run of an EO or EC recording) come
  * back under the recording's own, as the analysis view shows them.
  */
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

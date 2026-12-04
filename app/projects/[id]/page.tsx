@@ -4,12 +4,13 @@ import { getCurrentUser } from '@/lib/auth';
 import { getDatabaseClient } from '@/lib/db';
 
 interface ProjectPageProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
-export default async function ProjectPage({ params }: ProjectPageProps) {
+export default async function ProjectPage(props: ProjectPageProps) {
+  const params = await props.params;
   const user = await getCurrentUser();
 
   if (!user) {
