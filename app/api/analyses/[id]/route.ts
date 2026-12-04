@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
+import { analysisReadAccess } from '@/lib/server/shares';
 import { getDatabaseClient } from '@/lib/db';
 import { getStorageClient } from '@/lib/storage';
 import { checkProjectPermission } from '@/lib/rbac';
@@ -23,7 +24,13 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const db = getDatabaseClient();
+    // Project members read with their own access; someone the recording was shared with reads
+    // through the server
+    const access = await analysisReadAccess(user, params.id);
+    if (!access) {
+      return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
+    }
+    const db = access.db;
 
     // First fetch the analysis
     const { data: analysis, error } = await db
@@ -47,11 +54,6 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
       .select('*')
       .eq('id', analysisData.recording_id)
       .single();
-
-    const projectId = (recording as { project_id?: string } | null)?.project_id;
-    if (!projectId || !(await checkProjectPermission(projectId, user.id, 'analysis:read'))) {
-      return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
-    }
 
     // Combine the data
     const result = {

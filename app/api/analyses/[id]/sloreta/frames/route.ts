@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { getDatabaseClient } from '@/lib/db';
+import { analysisReadAccess } from '@/lib/server/shares';
 import { getStorageClient } from '@/lib/storage';
-import { checkProjectPermission } from '@/lib/rbac';
 import type { SloretaResults } from '@/lib/analysis-results';
 import { encodeFrames, triSize } from '@/lib/server/eeg/sloreta/frames';
 import { loadSloretaGram } from '@/lib/server/eeg/sloreta/kernel';
@@ -36,20 +35,15 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const db = getDatabaseClient();
-    const { data: analysis } = await db
+    const access = await analysisReadAccess(user, params.id);
+    if (!access) return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
+    const { data: analysis } = await access.db
       .from('analyses')
       .select('recording_id, results')
       .eq('id', params.id)
       .single();
     const row = analysis as { recording_id: string; results?: { sloreta?: SloretaResults } } | null;
     if (!row) return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
-
-    const { data: recording } = await db.from('recordings').select('project_id').eq('id', row.recording_id).single();
-    const projectId = (recording as { project_id?: string } | null)?.project_id;
-    if (!projectId || !(await checkProjectPermission(projectId, user.id, 'analysis:read'))) {
-      return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
-    }
 
     const sloreta = row.results?.sloreta;
     const timeline = sloreta?.timeline;

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
+import { recordingReadAccess } from '@/lib/server/shares';
 import { getDatabaseClient } from '@/lib/db';
 import { canAccessRecording } from '@/lib/rbac';
 
@@ -14,13 +15,13 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 
     const recordingId = params.id;
 
-    const canAccess = await canAccessRecording(recordingId, user.id);
-    if (!canAccess) {
+    // Viewing annotations comes with viewing the recording, including for someone it was shared with
+    const access = await recordingReadAccess(user, recordingId);
+    if (!access) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const db = getDatabaseClient();
-    const { data: annotations, error } = await db
+    const { data: annotations, error } = await access.db
       .from('eeg_annotations')
       .select('*')
       .eq('recording_id', recordingId)

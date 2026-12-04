@@ -11,6 +11,7 @@ export type Permission =
   | 'recording:create'
   | 'recording:read'
   | 'recording:delete'
+  | 'recording:share'
   | 'analysis:create'
   | 'analysis:read'
   | 'analysis:cancel'
@@ -26,6 +27,7 @@ const ROLE_PERMISSIONS: Record<ProjectRole, Permission[]> = {
     'recording:create',
     'recording:read',
     'recording:delete',
+    'recording:share',
     'analysis:create',
     'analysis:read',
     'analysis:cancel',
@@ -36,6 +38,7 @@ const ROLE_PERMISSIONS: Record<ProjectRole, Permission[]> = {
     'recording:create',
     'recording:read',
     'recording:delete',
+    'recording:share',
     'analysis:create',
     'analysis:read',
     'analysis:cancel',

@@ -57,17 +57,20 @@ export function isLocalAuthMode(): boolean {
  * Works in both local and Supabase auth modes
  * For use in Server Components and API routes
  */
-export async function getCurrentUser(): Promise<{ id: string; email: string } | null> {
+export async function getCurrentUser(): Promise<{ id: string; email: string; emailVerified: boolean } | null> {
   if (isLocalAuthMode()) {
     const authClient = getAuthClient();
     const { user } = await authClient.getUser();
-    return user ? { id: user.id, email: user.email || '' } : null;
+    // Local accounts have no confirmed address; features keyed on one (session sharing) stay off.
+    return user ? { id: user.id, email: user.email || '', emailVerified: false } : null;
   } else {
     // Dynamically import to avoid issues when Supabase env vars aren't set
     const { createClient } = await import('@/lib/supabase-server');
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    return user ? { id: user.id, email: user.email || '' } : null;
+    return user
+      ? { id: user.id, email: user.email || '', emailVerified: Boolean(user.email && user.email_confirmed_at) }
+      : null;
   }
 }
 

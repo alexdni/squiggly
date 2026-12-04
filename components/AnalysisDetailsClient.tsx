@@ -40,6 +40,7 @@ import { useEventReviews } from './visuals/detected-events/useEventReviews';
 import { exportPdfReport, exportVisualizationsZip, type ReportMeta } from './export/analysisExport';
 import SquigglyLogo from '@/components/SquigglyLogo';
 import ConnectAiModal from './ConnectAiModal';
+import ShareSessionModal from './ShareSessionModal';
 
 // chart.js renders client-side only
 const NetworkMetricsBars = dynamic(() => import('./visuals/NetworkMetricsBars'), { ssr: false });
@@ -98,6 +99,8 @@ interface AnalysisDetailsClientProps {
   user: { id: string; email: string };
   /** owner or collaborator of the project (may review detected events); viewers get false */
   canEdit?: boolean;
+  /** set when the viewer sees this session through a share: who shared it. The page is view only. */
+  sharedBy?: string;
 }
 
 const PROCESSING_STEPS = [
@@ -112,13 +115,16 @@ export default function AnalysisDetailsClient({
   analysis: initialAnalysis,
   user,
   canEdit = false,
+  sharedBy,
 }: AnalysisDetailsClientProps) {
+  const isShared = Boolean(sharedBy);
   const router = useRouter();
   const [analysis, setAnalysis] = useState(initialAnalysis);
   const [isProcessing, setIsProcessing] = useState(false);
   const [pollingElapsed, setPollingElapsed] = useState(0);
   const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [showConnectAi, setShowConnectAi] = useState(false);
+  const [showShare, setShowShare] = useState(false);
   const [reanalyzeError, setReanalyzeError] = useState<string | null>(null);
   const [settings, setSettings] = useState<ArtifactSettings>(() =>
     settingsFromConfig(initialAnalysis.config?.preprocessing)
@@ -443,21 +449,32 @@ export default function AnalysisDetailsClient({
                 <SquigglyLogo />
               </button>
               <span className="text-gray-400">/</span>
-              <button
-                onClick={() => router.push('/projects')}
-                className="text-gray-800 hover:text-neuro-primary transition-colors"
-              >
-                Projects
-              </button>
-              <span className="text-gray-400">/</span>
-              <button
-                onClick={() =>
-                  router.push(`/projects/${analysis.recording.project_id}`)
-                }
-                className="text-gray-800 hover:text-neuro-primary transition-colors"
-              >
-                Project
-              </button>
+              {isShared ? (
+                <button
+                  onClick={() => router.push('/dashboard#shared-with-me')}
+                  className="text-gray-800 hover:text-neuro-primary transition-colors"
+                >
+                  Shared with me
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={() => router.push('/projects')}
+                    className="text-gray-800 hover:text-neuro-primary transition-colors"
+                  >
+                    Projects
+                  </button>
+                  <span className="text-gray-400">/</span>
+                  <button
+                    onClick={() =>
+                      router.push(`/projects/${analysis.recording.project_id}`)
+                    }
+                    className="text-gray-800 hover:text-neuro-primary transition-colors"
+                  >
+                    Project
+                  </button>
+                </>
+              )}
               <span className="text-gray-400">/</span>
               <span className="text-gray-900">Analysis</span>
             </div>
@@ -476,6 +493,11 @@ export default function AnalysisDetailsClient({
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {isShared && (
+          <div className="mb-6 rounded-lg border border-neuro-primary/30 bg-white px-4 py-3 text-sm text-neuro-dark" role="status">
+            <strong>{sharedBy}</strong> shared this session with you. You can view it, but not change or re-run it.
+          </div>
+        )}
         {/* Header with Status */}
         <div className="bg-white rounded-lg shadow-md p-6 mb-6">
           <div className="flex justify-between items-start">
@@ -486,7 +508,16 @@ export default function AnalysisDetailsClient({
               <p className="text-gray-800">{analysis.recording.filename}</p>
             </div>
             <div className="flex items-center gap-3">
-              {analysis.status === 'completed' && process.env.NEXT_PUBLIC_AUTH_MODE !== 'local' && (
+              {canEdit && process.env.NEXT_PUBLIC_AUTH_MODE !== 'local' && (
+                <button
+                  onClick={() => setShowShare(true)}
+                  className="border border-neuro-primary text-neuro-primary px-4 py-2 rounded-lg hover:bg-neuro-light transition-colors font-medium"
+                  title="Share this session with someone by email"
+                >
+                  Share
+                </button>
+              )}
+              {analysis.status === 'completed' && !isShared && process.env.NEXT_PUBLIC_AUTH_MODE !== 'local' && (
                 <button
                   onClick={() => setShowConnectAi(true)}
                   className="border border-neuro-primary text-neuro-primary px-4 py-2 rounded-lg hover:bg-neuro-light transition-colors font-medium flex items-center gap-2"
@@ -498,7 +529,7 @@ export default function AnalysisDetailsClient({
                   Ask Claude / ChatGPT
                 </button>
               )}
-              {analysis.status === 'completed' && (
+              {analysis.status === 'completed' && !isShared && (
                 <button
                   onClick={handleReanalyze}
                   disabled={isReanalyzing}
@@ -529,6 +560,13 @@ export default function AnalysisDetailsClient({
               </div>
             </div>
           </div>
+          {showShare && (
+            <ShareSessionModal
+              recordingId={analysis.recording.id}
+              filename={analysis.recording.filename}
+              onClose={() => setShowShare(false)}
+            />
+          )}
           <ConnectAiModal
             isOpen={showConnectAi}
             onClose={() => setShowConnectAi(false)}
@@ -542,7 +580,14 @@ export default function AnalysisDetailsClient({
         </div>
 
         {/* Analysis status and start settings, next to the header */}
-        {analysis.status === 'pending' && (
+        {isShared && (analysis.status === 'pending' || analysis.status === 'failed' || isStalled) && (
+          <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6" role="status">
+            <p className="text-gray-800">
+              This session has no finished analysis yet. Ask {sharedBy} to run it, then come back.
+            </p>
+          </div>
+        )}
+        {analysis.status === 'pending' && !isShared && (
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 mb-6">
             <div className="flex items-center mb-4">
               <svg
@@ -859,7 +904,7 @@ export default function AnalysisDetailsClient({
           </div>
         )}
 
-        {(analysis.status === 'failed' || isStalled) && (
+        {(analysis.status === 'failed' || isStalled) && !isShared && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-6 mb-6" role="alert">
             <div>
               <h3 className="text-lg font-semibold text-red-900 mb-2">

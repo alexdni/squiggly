@@ -34,6 +34,10 @@ export function authErrorMessage(error: AuthErrorLike): string {
 
 /** Notices the login page shows for `?notice=`, set by the callback route and the email-link pages. */
 export const LOGIN_NOTICES: Record<string, { tone: 'error' | 'info'; text: string }> = {
+  shared: {
+    tone: 'info',
+    text: 'Someone shared an EEG session with you. Use the email address the invitation was sent to and you will find it under "Shared with me".',
+  },
   'link-failed': {
     tone: 'error',
     text: 'That link did not sign you in. Links work once and expire. If you were confirming your email, sign in below; otherwise request a new link.',

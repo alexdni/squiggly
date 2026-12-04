@@ -139,6 +139,8 @@ export function SignUpForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  // Only the share invitation is announced here; the other notices belong to the login page
+  const sharedNotice = useSearchParams().get('notice') === 'shared' ? LOGIN_NOTICES.shared : null;
 
   const signUp = async (e: FormEvent) => {
     e.preventDefault();
@@ -194,6 +196,7 @@ export function SignUpForm() {
 
   return (
     <form onSubmit={signUp} className="space-y-4">
+      {sharedNotice && !error && <Message tone="info">{sharedNotice.text}</Message>}
       {error && <Message tone="error">{error}</Message>}
 
       <Field

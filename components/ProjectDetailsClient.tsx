@@ -9,6 +9,7 @@ import SquigglyLogo from '@/components/SquigglyLogo';
 import ConditionLabelEditor, { reanalyzeAfterRelabel } from '@/components/ConditionLabelEditor';
 import { labelSummary, labelsOf } from '@/lib/eeg-condition';
 import { formatRecordedAt } from '@/lib/recording-time';
+import ShareSessionModal from '@/components/ShareSessionModal';
 
 interface Project {
   id: string;
@@ -53,6 +54,7 @@ export default function ProjectDetailsClient({
   const [labelNotice, setLabelNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
+  const [sharing, setSharing] = useState<Recording | null>(null);
 
   useEffect(() => {
     fetchRecordings();
@@ -502,6 +504,14 @@ export default function ProjectDetailsClient({
                           >
                             View Analysis
                           </button>
+                          {process.env.NEXT_PUBLIC_AUTH_MODE !== 'local' && (
+                            <button
+                              className="text-neuro-primary hover:text-neuro-accent font-medium"
+                              onClick={() => setSharing(recording)}
+                            >
+                              Share
+                            </button>
+                          )}
                           <button
                             className="text-red-600 hover:text-red-800 font-medium"
                             onClick={() => handleDeleteRecording(recording.id, recording.filename)}
@@ -600,6 +610,9 @@ export default function ProjectDetailsClient({
           </div>
         </div>
       </div>
+      {sharing && (
+        <ShareSessionModal recordingId={sharing.id} filename={sharing.filename} onClose={() => setSharing(null)} />
+      )}
     </main>
   );
 }

@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { getDatabaseClient } from '@/lib/db';
-import { checkProjectPermission } from '@/lib/rbac';
+import { recordingReadAccess } from '@/lib/server/shares';
 import { getStorageClient } from '@/lib/storage';
 
 /** Long enough to fetch a 200 MB recording, short enough that a leaked link soon dies. */
@@ -19,17 +18,17 @@ export async function GET(_request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const db = getDatabaseClient();
-  const { data, error } = await db
+  const access = await recordingReadAccess(user, params.id);
+  if (!access) {
+    return NextResponse.json({ error: 'Recording not found' }, { status: 404 });
+  }
+  const { data, error } = await access.db
     .from('recordings')
     .select('id, project_id, file_path')
     .eq('id', params.id)
     .single();
   const recording = data as { id: string; project_id: string; file_path: string | null } | null;
   if (error || !recording?.file_path) {
-    return NextResponse.json({ error: 'Recording not found' }, { status: 404 });
-  }
-  if (!(await checkProjectPermission(recording.project_id, user.id, 'recording:read'))) {
     return NextResponse.json({ error: 'Recording not found' }, { status: 404 });
   }
 

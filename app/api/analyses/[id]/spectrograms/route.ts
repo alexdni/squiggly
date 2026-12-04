@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { getDatabaseClient } from '@/lib/db';
+import { analysisReadAccess } from '@/lib/server/shares';
 import { getStorageClient } from '@/lib/storage';
-import { checkProjectPermission } from '@/lib/rbac';
 import { recordingCondition } from '@/lib/eeg-condition';
 import type { AnalysisResults, Condition, SpectrogramData } from '@/lib/analysis-results';
 
@@ -21,7 +20,9 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
     const channel = new URL(request.url).searchParams.get('channel');
     if (!channel || channel.length > 32) return NextResponse.json({ error: 'channel is required' }, { status: 400 });
 
-    const db = getDatabaseClient();
+    const access = await analysisReadAccess(user, params.id);
+    if (!access) return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
+    const db = access.db;
     const { data: analysis } = await db
       .from('analyses')
       .select('recording_id, results')
@@ -36,7 +37,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
       .eq('id', row.recording_id)
       .single();
     const rec = recording as ({ project_id?: string } & Parameters<typeof recordingCondition>[0]) | null;
-    if (!rec?.project_id || !(await checkProjectPermission(rec.project_id, user.id, 'analysis:read'))) {
+    if (!rec?.project_id) {
       return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
     }
     const path = row.results?.spectrograms_path;

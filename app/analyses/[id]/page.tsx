@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import AnalysisDetailsClient from '@/components/AnalysisDetailsClient';
 import { getCurrentUser } from '@/lib/auth';
-import { getDatabaseClient } from '@/lib/db';
+import { analysisReadAccess } from '@/lib/server/shares';
 import { checkProjectPermission } from '@/lib/rbac';
 import { withRecordingCondition } from '@/lib/server/relabel';
 
@@ -19,7 +19,13 @@ export default async function AnalysisPage(props: AnalysisPageProps) {
     redirect('/login?expired=1');
   }
 
-  const db = getDatabaseClient();
+  // Project members read with their own access; someone the recording was shared with reads
+  // through the server and gets a view-only page
+  const access = await analysisReadAccess(user, params.id);
+  if (!access) {
+    redirect('/projects');
+  }
+  const db = access.db;
 
   // Fetch analysis
   const { data: analysis, error: analysisError } = await db
@@ -42,8 +48,8 @@ export default async function AnalysisPage(props: AnalysisPageProps) {
 
   // Same edit permission as PATCH /api/analyses/[id] and the event-reviews route: owners and
   // collaborators may review detected events; viewers only see the decisions.
-  const projectId = (recording as { project_id?: string } | null)?.project_id;
-  const canEdit = projectId ? await checkProjectPermission(projectId, user.id, 'analysis:create') : false;
+  const canEdit =
+    access.via === 'project' ? await checkProjectPermission(access.projectId, user.id, 'analysis:create') : false;
 
   // Combine the data in the format expected by the client component
   // Results of an unlabelled run filed under the other condition are shown under the recording's own
@@ -52,5 +58,12 @@ export default async function AnalysisPage(props: AnalysisPageProps) {
     recording: recording || null,
   } as any;
 
-  return <AnalysisDetailsClient analysis={analysisWithRecording} user={user as any} canEdit={canEdit} />;
+  return (
+    <AnalysisDetailsClient
+      analysis={analysisWithRecording}
+      user={user as any}
+      canEdit={canEdit}
+      sharedBy={access.via === 'share' ? access.sharedBy : undefined}
+    />
+  );
 }

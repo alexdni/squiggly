@@ -10,6 +10,17 @@ interface DashboardClientProps {
   isAdmin?: boolean;
 }
 
+interface SharedSession {
+  share_id: string;
+  recording_id: string;
+  filename: string;
+  duration_seconds: number | null;
+  recorded_at: string | null;
+  shared_by: string;
+  shared_at: string;
+  analysis: { id: string; status: string } | null;
+}
+
 interface Project {
   id: string;
   name: string;
@@ -22,10 +33,30 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [shared, setShared] = useState<SharedSession[]>([]);
+  const [shareUnavailable, setShareUnavailable] = useState(false);
 
   useEffect(() => {
     fetchProjects();
+    if (process.env.NEXT_PUBLIC_AUTH_MODE !== 'local') fetchShared();
+    // Set by a share link that is gone or was sent to another address
+    setShareUnavailable(new URLSearchParams(window.location.search).get('shared') === 'unavailable');
   }, []);
+
+  const fetchShared = async () => {
+    try {
+      const response = await fetch('/api/shared-with-me');
+      if (!response.ok) throw new Error('Failed to fetch shared sessions');
+      const data = await response.json();
+      setShared(data.sessions || []);
+      // The emailed link can land here before the list has rendered
+      if (window.location.hash === '#shared-with-me') {
+        requestAnimationFrame(() => document.getElementById('shared-with-me')?.scrollIntoView());
+      }
+    } catch (error) {
+      console.error('Error fetching shared sessions:', error);
+    }
+  };
 
   const fetchProjects = async () => {
     try {
@@ -216,6 +247,59 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
             </div>
           )}
         </div>
+
+        {/* Shared with me */}
+        {(shared.length > 0 || shareUnavailable) && (
+          <section id="shared-with-me" className="mb-8 scroll-mt-6" aria-labelledby="shared-with-me-heading">
+            <div className="mb-6">
+              <h3 id="shared-with-me-heading" className="text-2xl font-bold text-neuro-dark">
+                Shared with me
+              </h3>
+              <p className="text-gray-800 mt-1">
+                {shared.length === 0
+                  ? 'No sessions are shared with this account'
+                  : `${shared.length} session${shared.length === 1 ? '' : 's'} other people have shared with you. View only.`}
+              </p>
+            </div>
+            {shareUnavailable && (
+              <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
+                That shared session is not available to this account ({user.email}). It may have been shared with a
+                different email address, or the person who shared it has removed it.
+              </div>
+            )}
+            {shared.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {shared.map((s) => {
+                  const ready = s.analysis?.status === 'completed';
+                  const card = (
+                    <>
+                      <h4 className="text-lg font-semibold text-neuro-dark mb-2 break-all">{s.filename}</h4>
+                      <p className="text-sm text-gray-800 mb-4 break-all">Shared by {s.shared_by}</p>
+                      <div className="flex justify-between items-center">
+                        <div className="text-xs text-gray-700">
+                          Shared {new Date(s.shared_at).toLocaleDateString()}
+                        </div>
+                        <span className={`text-sm font-medium ${s.analysis ? 'text-neuro-primary' : 'text-gray-500'}`}>
+                          {!s.analysis ? 'Not analysed yet' : ready ? 'Open →' : 'Analysis in progress →'}
+                        </span>
+                      </div>
+                    </>
+                  );
+                  const cardClass = 'block bg-white rounded-lg shadow-md p-6 border-l-4 border-neuro-secondary';
+                  return s.analysis ? (
+                    <Link key={s.share_id} href={`/analyses/${s.analysis.id}`} className={`${cardClass} hover:shadow-lg transition-shadow`}>
+                      {card}
+                    </Link>
+                  ) : (
+                    <div key={s.share_id} className={cardClass}>
+                      {card}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Disclaimer */}
         <div className="mt-8 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-sm">
