@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ComparisonView from './ComparisonView';
 import TheraQReportClient from './TheraQReportClient';
 import type { TheraqPhase } from '@/lib/theraq';
+import ThemeToggle from '@/components/ThemeToggle';
 import SquigglyLogo from '@/components/SquigglyLogo';
 import ConditionLabelEditor, { reanalyzeAfterRelabel } from '@/components/ConditionLabelEditor';
 import { labelSummary, labelsOf } from '@/lib/eeg-condition';
@@ -262,6 +263,7 @@ export default function ProjectDetailsClient({
             </div>
             <div className="flex items-center gap-4">
               <div className="text-sm text-gray-800">{user.email}</div>
+              <ThemeToggle />
               <button
                 onClick={handleSignOut}
                 className="bg-neuro-primary text-white px-4 py-2 rounded-lg hover:bg-neuro-accent transition-colors"

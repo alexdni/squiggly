@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import SquigglyLogo from '@/components/SquigglyLogo';
+import ThemeToggle from '@/components/ThemeToggle';
 import { getCurrentUser } from '@/lib/auth';
 import { formatRecordedAt } from '@/lib/recording-time';
 import { sharedProjectView } from '@/lib/server/shares';
@@ -47,7 +48,10 @@ export default async function SharedProjectPage(props: { params: Promise<{ id: s
               <span className="text-gray-400">/</span>
               <span className="text-gray-900">Project</span>
             </div>
-            <div className="text-sm text-gray-800">{user.email}</div>
+            <div className="flex items-center gap-4">
+              <div className="text-sm text-gray-800">{user.email}</div>
+              <ThemeToggle />
+            </div>
           </div>
         </div>
       </nav>

@@ -1,5 +1,6 @@
 'use client';
 
+import ThemeToggle from '@/components/ThemeToggle';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Bar } from 'react-chartjs-2';
@@ -234,9 +235,12 @@ export default function UsageDashboardClient({ adminId }: { adminId: string }) {
             <SquigglyLogo />
             <span className="text-sm font-semibold text-neuro-dark">Usage</span>
           </div>
-          <Link href="/dashboard" className="text-sm text-neuro-primary hover:underline whitespace-nowrap">
-            Back to dashboard
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/dashboard" className="text-sm text-neuro-primary hover:underline whitespace-nowrap">
+              Back to dashboard
+            </Link>
+            <ThemeToggle />
+          </div>
         </div>
       </nav>
 

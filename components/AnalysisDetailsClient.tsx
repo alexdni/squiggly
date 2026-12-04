@@ -38,6 +38,7 @@ import { formatRecordedAt } from '@/lib/recording-time';
 import DetectedEvents, { amplitudeThresholdOf } from './visuals/DetectedEvents';
 import { useEventReviews } from './visuals/detected-events/useEventReviews';
 import { exportPdfReport, exportVisualizationsZip, type ReportMeta } from './export/analysisExport';
+import ThemeToggle from '@/components/ThemeToggle';
 import SquigglyLogo from '@/components/SquigglyLogo';
 import ConnectAiModal from './ConnectAiModal';
 import ShareSessionModal from './ShareSessionModal';
@@ -495,6 +496,7 @@ export default function AnalysisDetailsClient({
             </div>
             <div className="flex items-center gap-4">
               <div className="text-sm text-gray-800">{user.email}</div>
+              <ThemeToggle />
               <button
                 onClick={handleSignOut}
                 className="bg-neuro-primary text-white px-4 py-2 rounded-lg hover:bg-neuro-accent transition-colors"

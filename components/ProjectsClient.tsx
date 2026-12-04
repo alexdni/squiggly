@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import ThemeToggle from '@/components/ThemeToggle';
 import SquigglyLogo from '@/components/SquigglyLogo';
 
 interface Project {
@@ -125,6 +126,7 @@ export default function ProjectsClient({ user }: ProjectsClientProps) {
             </div>
             <div className="flex items-center gap-4">
               <div className="text-sm text-gray-800">{user.email}</div>
+              <ThemeToggle />
               <button
                 onClick={handleSignOut}
                 className="bg-neuro-primary text-white px-4 py-2 rounded-lg hover:bg-neuro-accent transition-colors"
