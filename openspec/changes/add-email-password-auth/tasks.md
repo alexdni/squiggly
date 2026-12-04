@@ -8,7 +8,7 @@
 - [x] 1.7 Browser check: confirm, sign in, reset, used and made-up links (temporary account)
 
 ## 2. Before production
-- [ ] 2.1 Add each deployed origin to the Supabase redirect allow-list as `https://<origin>/**`
-- [ ] 2.1a Point the Confirm signup and Reset password email templates at `/auth/confirm`
-- [ ] 2.2 Configure a custom SMTP sender in Supabase
-- [ ] 2.3 End-to-end check with a real inbox: sign up, confirm, sign in, reset
+- [ ] 2.1 Add each deployed origin to the Supabase redirect allow-list as `https://<origin>/**` (dev preview done; production origin still to add)
+- [x] 2.1a Point the Confirm signup and Reset password email templates at `/auth/confirm`
+- [x] 2.2 Configure a custom SMTP sender in Supabase
+- [x] 2.3 End-to-end check with a real inbox: sign up, confirm, sign in, reset (done on the dev preview, 2026-12-04)
