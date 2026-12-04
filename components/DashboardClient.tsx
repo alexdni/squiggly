@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
 import SquigglyLogo from '@/components/SquigglyLogo';
 import ThemeToggle from '@/components/ThemeToggle';
 import { channelLabel, formatBytes, formatHours, type DashboardSummary, type UsageStats } from '@/lib/dashboard-summary';
@@ -42,16 +41,16 @@ interface Project {
   owner_id: string;
 }
 
-const CARD = 'bg-white dark:bg-night-900 rounded-lg shadow-md dark:shadow-none dark:ring-1 dark:ring-night-700';
-const HEADING = 'text-neuro-dark dark:text-white';
-const BODY = 'text-gray-800 dark:text-gray-300';
-const MUTED = 'text-gray-700 dark:text-gray-400';
-const LINK = 'text-neuro-primary dark:text-neuro-glow';
+const CARD = 'bg-white rounded-lg shadow-md dark:shadow-none dark:ring-1 dark:ring-night-700';
+const HEADING = 'text-neuro-dark';
+const BODY = 'text-gray-800';
+const MUTED = 'text-gray-600';
+const LINK = 'text-neuro-primary';
 
 /** One figure of the account summary. */
 function StatTile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-night-700 bg-white dark:bg-night-900 p-4">
+    <div className="rounded-lg border border-gray-200 bg-white p-4">
       <dt className={`text-xs font-medium uppercase tracking-wide ${MUTED}`}>{label}</dt>
       <dd className={`mt-1 text-2xl font-bold tabular-nums ${HEADING}`}>{value}</dd>
       {note && <dd className={`mt-0.5 text-xs ${MUTED}`}>{note}</dd>}
@@ -60,10 +59,10 @@ function StatTile({ label, value, note }: { label: string; value: string; note?:
 }
 
 const STATUS_STYLE = {
-  analyzed: 'bg-green-50 text-green-800 dark:bg-green-400/10 dark:text-green-300',
-  failed: 'bg-red-50 text-red-800 dark:bg-red-400/10 dark:text-red-300',
-  inProgress: 'bg-blue-50 text-blue-800 dark:bg-blue-400/10 dark:text-blue-300',
-  notAnalyzed: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300',
+  analyzed: 'bg-green-50 text-green-800',
+  failed: 'bg-red-50 text-red-800',
+  inProgress: 'bg-blue-50 text-blue-800',
+  notAnalyzed: 'bg-gray-100 text-gray-700',
 } as const;
 const STATUS_LABEL = { analyzed: 'analyzed', failed: 'failed', inProgress: 'in progress', notAnalyzed: 'not analyzed' } as const;
 const STATUS_MARK = { analyzed: '✓', failed: '✕', inProgress: '…', notAnalyzed: '○' } as const;
@@ -167,18 +166,13 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
     : '';
 
   return (
-    <main className="min-h-screen bg-neuro-light dark:bg-night-950">
-      <nav className="bg-white dark:bg-night-900 border-b border-gray-200 dark:border-night-700">
+    <main className="min-h-screen bg-neuro-light">
+      <nav className="bg-white border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
               <h1>
-                <SquigglyLogo className="dark:hidden" />
-                {/* The wordmark is dark ink, so on dark surfaces the symbol is paired with light text */}
-                <span className="hidden dark:flex items-center gap-2">
-                  <Image src="/squiggly-symbol.png" alt="" width={72} height={20} priority />
-                  <span className="text-2xl font-bold tracking-tight text-white">Squiggly</span>
-                </span>
+                <SquigglyLogo />
               </h1>
             </div>
             <div className="flex items-center gap-4">
@@ -243,7 +237,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
               ['Coherence & Connectivity', 'Inter-hemispheric coherence analysis'],
               ['Asymmetry & Ratios', 'Hemispheric asymmetry indices'],
             ].map(([title, text]) => (
-              <div key={title} className="p-3 border border-gray-200 dark:border-night-700 rounded-lg">
+              <div key={title} className="p-3 border border-gray-200 rounded-lg">
                 <h4 className={`font-semibold mb-1 ${HEADING}`}>{title}</h4>
                 <p className={`text-sm ${MUTED}`}>{text}</p>
               </div>
@@ -264,7 +258,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
           ) : !totals ? (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4" aria-busy="true" aria-label="Loading usage summary">
               {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className="h-[92px] rounded-lg border border-gray-200 dark:border-night-700 bg-white dark:bg-night-900 animate-pulse" />
+                <div key={i} className="h-[92px] rounded-lg border border-gray-200 bg-white animate-pulse" />
               ))}
             </div>
           ) : (
@@ -392,7 +386,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
               </p>
             </div>
             {shareUnavailable && (
-              <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200" role="alert">
+              <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
                 That shared session is not available to this account ({user.email}). It may have been shared with a
                 different email address, or the person who shared it has removed it.
               </div>
@@ -450,7 +444,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
         )}
 
         {/* Disclaimer */}
-        <div className="mt-8 bg-yellow-50 dark:bg-yellow-400/10 border-l-4 border-yellow-400 p-4 rounded-sm">
+        <div className="mt-8 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-sm">
           <div className="flex">
             <div className="shrink-0">
               <svg
@@ -466,7 +460,7 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
               </svg>
             </div>
             <div className="ml-3">
-              <p className="text-sm text-yellow-700 dark:text-yellow-200">
+              <p className="text-sm text-yellow-700">
                 <strong className="font-medium">Important Disclaimer:</strong>{' '}
                 This EEG assessment platform is for educational and research use only. It is NOT for medical use
                 and should NOT be used for clinical decision-making. All heuristic flags are

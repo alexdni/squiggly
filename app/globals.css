@@ -1,7 +1,10 @@
 @import 'tailwindcss';
+@import './theme-dark.css';
 
-/* Dark styles apply under a `dark` class on <html>, set by the theme toggle (components/ThemeToggle.tsx) */
-@custom-variant dark (&:where(.dark, .dark *));
+/* Dark styles apply under a `dark` class on <html>, set by the theme toggle (components/ThemeToggle.tsx).
+   The app-wide dark theme is in theme-dark.css (imported above; its rules are unlayered, so they win over utilities); `dark:` is for
+   the few places it needs help. Neither applies inside a `.theme-light` wrapper. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.theme-light, .theme-light *)));
 
 @theme {
   --color-neuro-primary: #773dff;
@@ -72,26 +75,13 @@
 @layer utilities {
   :root {
     --foreground-rgb: 0, 0, 0;
-    --background-start-rgb: 214, 219, 220;
-    --background-end-rgb: 255, 255, 255;
+    --page-rgb: 255, 255, 255;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --foreground-rgb: 255, 255, 255;
-      --background-start-rgb: 0, 0, 0;
-      --background-end-rgb: 0, 0, 0;
-    }
-  }
-
+  /* Pages paint their own background; this shows only behind them (overscroll, short pages) */
   body {
     color: rgb(var(--foreground-rgb));
-    background: linear-gradient(
-        to bottom,
-        transparent,
-        rgb(var(--background-end-rgb))
-      )
-      rgb(var(--background-start-rgb));
+    background: rgb(var(--page-rgb));
   }
 }
 

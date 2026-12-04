@@ -1069,8 +1069,8 @@ export default function AnalysisDetailsClient({
           </div>
         </div>
 
-        {/* Raw EEG Visualization */}
-        <div ref={viewerRef} className="scroll-mt-4">
+        {/* Raw EEG Visualization. theme-light: the viewer and the charts below keep their light colours in dark mode */}
+        <div ref={viewerRef} className="scroll-mt-4 theme-light">
         <RawEEGViewer
           recordingId={analysis.recording.id}
           filePath={analysis.recording.file_path}
@@ -1094,7 +1094,7 @@ export default function AnalysisDetailsClient({
         </div>
 
         {analysis.status === 'completed' && analysis.results && (
-          <div ref={resultsRef}>
+          <div ref={resultsRef} className="theme-light">
             <ReferenceNote reference={results?.reference} />
             {/* QC Report */}
             {results?.qc_report && (() => {

@@ -240,7 +240,8 @@ export default function UsageDashboardClient({ adminId }: { adminId: string }) {
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* theme-light: the usage charts keep their light colours in dark mode */}
+      <div className="theme-light max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-lg border border-gray-300 bg-white overflow-hidden">

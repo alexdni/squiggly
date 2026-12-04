@@ -603,12 +603,16 @@ export default function ProjectDetailsClient({
             )}
 
             {/* Comparison Tab */}
+            {/* theme-light: charts keep their light colours in dark mode */}
             {activeTab === 'comparison' && (
-              <ComparisonView projectId={project.id} />
+              <div className="theme-light theme-island">
+                <ComparisonView projectId={project.id} />
+              </div>
             )}
 
             {/* TheraQ four-phase comparison */}
             {activeTab === 'theraq' && (
+              <div className="theme-light theme-island">
               <TheraQReportClient
                 projectId={project.id}
                 recordings={recordings.map((r) => ({
@@ -618,6 +622,7 @@ export default function ProjectDetailsClient({
                 }))}
                 onRecordingsChanged={fetchRecordings}
               />
+              </div>
             )}
           </div>
         </div>

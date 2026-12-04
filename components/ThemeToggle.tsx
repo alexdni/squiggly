@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react';
 
 // Light / dark / follow-the-system switch. The choice is kept in localStorage and applied as a
-// `dark` class on <html>; app/layout.tsx applies it before first paint. Pages opt in with `dark:`
-// styles, so a page without them simply stays light.
+// `dark` class on <html>; app/layout.tsx applies it before first paint. The dark colours
+// themselves are in app/theme-dark.css.
 
 type Theme = 'system' | 'light' | 'dark';
 const KEY = 'squiggly-theme';
@@ -59,7 +59,7 @@ export default function ThemeToggle() {
       onClick={next}
       title="Change theme"
       aria-label={`Theme: ${LABEL[theme]}. Change theme`}
-      className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-2 text-sm text-gray-800 hover:bg-gray-50 dark:border-night-700 dark:text-gray-200 dark:hover:bg-night-800"
+      className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-2 text-sm text-gray-800 hover:bg-gray-50"
     >
       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
         {ICON[theme]}
