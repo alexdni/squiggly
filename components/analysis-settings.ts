@@ -17,9 +17,9 @@ export const PROFILE_DESCRIPTIONS: Record<ArtifactProfileName, { label: string; 
   gedai: {
     label: 'GEDAI',
     description:
-      'Channel QC + GEDAI denoising against a head model + adaptive epoch rejection (recommended; needs 4 or more channels)',
+      'Channel QC + GEDAI denoising against a head model + adaptive epoch rejection (recommended, especially for recordings with 19 or more channels; needs at least 4)',
   },
-  full: { label: 'ASR + ICA', description: 'Channel QC + ASR + ICA + adaptive epoch rejection' },
+  full: { label: 'ASR + ICA', description: 'The original pipeline: channel QC + ASR + ICA + adaptive epoch rejection' },
   conservative: { label: 'Conservative', description: 'Gentler ASR (k = 30); removes at most 2 ICA components' },
   aggressive: { label: 'Aggressive', description: 'Stronger ASR (k = 10) for noisy recordings' },
   rejectionOnly: { label: 'Rejection only', description: 'No ASR or ICA; bad epochs are rejected only' },
