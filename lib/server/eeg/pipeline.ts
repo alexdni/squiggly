@@ -35,6 +35,7 @@ import {
   ANALYSIS_REFERENCES,
   ARTIFACT_PROFILES,
   DEFAULT_PREPROCESSING_CONFIG,
+  GEDAI_MAX_MEDIAN_ENOVA,
   GEDAI_MIN_CHANNELS,
   GEDAI_STRENGTHS,
   type AnalysisReference,
@@ -196,7 +197,7 @@ export function buildPipelineConfig(
     rejection: { postCleanCeilingUv: cfg.rejection_threshold_uv },
     legacy: { absoluteCeilingUv: cfg.rejection_threshold_uv, legacyFilter: { highHz: lowPass } },
     ...(cfg.profile === 'gedai'
-      ? { gedai: { strength: cfg.gedai_strength } }
+      ? { gedai: { strength: cfg.gedai_strength, maxMedianEnova: GEDAI_MAX_MEDIAN_ENOVA } }
       : cfg.asr_k != null
         ? { asr: { k: cfg.asr_k } }
         : {}),

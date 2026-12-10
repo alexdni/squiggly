@@ -114,10 +114,18 @@ interface AnalysisDetailsClientProps {
   sharedProjectId?: string;
 }
 
-const PROCESSING_STEPS = [
+/** The cleaning step is named after the method the settings ask for. */
+function artifactStepLabel(settings: Pick<ArtifactSettings, 'artifact_mode' | 'profile'>): string {
+  if (settings.artifact_mode === 'manual') return 'Applying marked artifacts';
+  if (settings.profile === 'gedai') return 'Artifact removal (GEDAI denoising)';
+  if (settings.profile === 'full') return 'Artifact removal (ASR / ICA)';
+  return 'Artifact removal';
+}
+
+const processingSteps = (settings: Pick<ArtifactSettings, 'artifact_mode' | 'profile'>) => [
   { label: 'Loading recording', threshold: 0 },
   { label: 'Channel checks & filtering', threshold: 3 },
-  { label: 'Artifact removal (ASR / ICA)', threshold: 6 },
+  { label: artifactStepLabel(settings), threshold: 6 },
   { label: 'Band power, connectivity & complexity', threshold: 15 },
   { label: 'Saving results & cleaned file', threshold: 25 },
 ];
@@ -922,8 +930,8 @@ export default function AnalysisDetailsClient({
                 {/* Processing steps */}
                 <div className="mt-4 space-y-2">
                   {/* Approximate timeline of the server pipeline; the job reports only done/failed. */}
-                  {PROCESSING_STEPS.map((step, i) => {
-                    const next = PROCESSING_STEPS[i + 1]?.threshold ?? Infinity;
+                  {processingSteps(settings).map((step, i, steps) => {
+                    const next = steps[i + 1]?.threshold ?? Infinity;
                     const isActive = pollingElapsed >= step.threshold && pollingElapsed < next;
                     const isDone = pollingElapsed >= next;
                     return (

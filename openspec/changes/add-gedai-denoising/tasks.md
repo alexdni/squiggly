@@ -4,7 +4,7 @@
 - [x] 1.3 `gedai` stage and profile in the artifact pipeline; ENOVA in the QC report
 - [x] 1.4 Model-fit guard (`gedai.maxMedianEnova`)
 - [x] 1.5 Tests on GEDAIviewer's demo recording; parity with the upstream engine; cross-check against the Python package
-- [x] 1.6 Publish 0.35.0-beta.0 (dist-tag `experimental`)
+- [x] 1.6 Publish 0.35.0-beta.0, then 0.35.0-beta.1 with the output high-pass (dist-tag `experimental`)
 
 ## 2. Squiggly pipeline
 - [x] 2.1 `gedai` profile and `gedai_strength` setting; default profile

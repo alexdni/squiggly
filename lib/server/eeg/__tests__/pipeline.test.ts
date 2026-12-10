@@ -253,7 +253,7 @@ describe('GEDAI denoising', () => {
     expect(qc.gedai).toMatchObject({ ran: true, strength: 'auto', dipole_shield: true, enova_epoch_sec: 1 });
     expect(qc.gedai!.n_channels).toBeGreaterThanOrEqual(15);
     expect(qc.gedai!.mean_enova).toBeGreaterThan(0.01);
-    expect(qc.gedai!.median_enova).toBeLessThan(0.6);
+    expect(qc.gedai!.median_enova).toBeLessThan(0.4);
     const e = qc.gedai!.enova_per_epoch;
     expect(e).toHaveLength(60);
     // far more is removed in the artifact windows than in the clean start
@@ -265,7 +265,11 @@ describe('GEDAI denoising', () => {
   }, 120_000);
 
   it('applies the chosen strength', () => {
-    expect(analyse(demo(), { gedai_strength: 'auto+' }).gedai).toMatchObject({ ran: true, strength: 'auto+' });
+    expect(analyse(demo(), { gedai_strength: 'auto-' }).gedai).toMatchObject({ ran: true, strength: 'auto-' });
+    // The strong preset removes over 40% of this recording per second, so the guard sends it to ASR + ICA
+    const strong = analyse(demo(), { gedai_strength: 'auto+' });
+    expect(strong.profile).toBe('full');
+    expect(strong.warnings!.some((w) => /GEDAI denoising was not applied/.test(w))).toBe(true);
   }, 120_000);
 
   it('runs ASR + ICA instead, with a warning, when the recording does not fit the head model', () => {
@@ -313,7 +317,7 @@ describe('config mapping', () => {
     const cfg = resolvePreprocessing({ profile: 'gedai', gedai_strength: 'auto+', asr_k: 12 });
     const built = buildPipelineConfig(cfg, 250);
     expect(built.profile).toBe('gedai');
-    expect(built.gedai).toEqual({ strength: 'auto+' });
+    expect(built.gedai).toEqual({ strength: 'auto+', maxMedianEnova: 0.4 });
     expect(built.asr).toBeUndefined();
     expect(resolvePreprocessing({ gedai_strength: 'max' } as never).gedai_strength).toBe('auto');
   });

@@ -170,6 +170,13 @@ export const ARTIFACT_PROFILES = [
 /** GEDAI denoising strength: mild, balanced, strong. */
 export const GEDAI_STRENGTHS = ['auto-', 'auto', 'auto+'] as const;
 export type GedaiStrength = (typeof GEDAI_STRENGTHS)[number];
+/**
+ * Model-fit guard: when GEDAI would remove more than this median share of the signal per second,
+ * its result is discarded and the `full` profile runs instead. On the 102 analysable 19-channel
+ * recordings in storage (December 2026) the alpha lost from already-clean EEG grew steadily with
+ * this score, passing 1 dB at the median above 0.4.
+ */
+export const GEDAI_MAX_MEDIAN_ENOVA = 0.4;
 /** GEDAI needs at least this many EEG channels; with fewer the `full` profile runs instead. */
 export const GEDAI_MIN_CHANNELS = 4;
 
