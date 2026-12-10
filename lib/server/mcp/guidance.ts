@@ -18,6 +18,7 @@ Start from data quality
 - Low confidence: more than 30% of epochs rejected, or more than 15% of channels bad. Excessive artifact or channel loss makes spectral and spatial findings unreliable.
 - Moderate confidence: fewer than 20 clean epochs in a condition; spectral estimates are noisy.
 - More than 5 ICA components removed: aggressive cleaning may have removed brain signal, especially frontal slow activity and posterior alpha.
+- quality.gedai is present when the recording was denoised with GEDAI, which removes eye, muscle and movement artifact by comparing the recording with a head model. fraction_removed is the share of signal variance it took out: a few percent is a clean recording, and above 40% the recording was very noisy, so treat amplitude findings with care. With strength "strong" some brain signal can be removed as well.
 - With low or moderate confidence, say which findings are fragile and why (e.g. "frontal theta is uncertain: Fp1/Fp2 were interpolated").
 - When a summary has a status_note (or a comparison caveat or trend point says unavailable), relay it as written, e.g. "Re-Analyze in Squiggly" or "analysis pending": the recording exists, its numbers just aren't available yet. Do not call that data missing.
 

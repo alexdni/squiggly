@@ -22,7 +22,8 @@ Rapid, transparent, open-source tool for analyzing 19-channel EEG recordings wit
 ### Interactive EEG Viewer
 - Real-time waveform display with per-channel rendering
 - Adjustable gain and time scale; zero-phase 4th-order Butterworth high/low-pass and mains notch (same design as the cleaning pipeline)
-- **Raw / Cleaned toggle**: view the recording as the analysis cleaned it (filtered, re-referenced, ASR/ICA-corrected)
+- **Raw / Cleaned toggle**: view the recording as the analysis cleaned it (filtered, re-referenced, denoised)
+- **EEG Viewer mode**: the traces in a full-window workspace (also by adding `?view=eeg` to an analysis URL), with overlay, denoised, noise and original views, keyboard and wheel navigation, and an overview strip showing where noise was removed and epochs rejected
 - Time slider for quick navigation across the recording
 - Channel selection for focused review
 
@@ -33,8 +34,8 @@ Rapid, transparent, open-source tool for analyzing 19-channel EEG recordings wit
 - Remove annotations individually
 
 ### De-Artifacting Options
-- **Automatic pipeline** with selectable profiles: *full* (channel QC and interpolation, zero-phase filtering, transient repair, ASR, ICA with component classification or blink regression, adaptive epoch rejection), *conservative*, *aggressive*, *rejection-only* and *legacy* (160 µV gate)
-- Adjustable rejection ceiling (µV), ASR cutoff and mains frequency
+- **Automatic pipeline** with selectable profiles: *GEDAI* (default: channel QC, zero-phase filtering, [GEDAI](https://github.com/neurotuning/gedai) denoising against a head model at mild, balanced or strong strength, adaptive epoch rejection; falls back to ASR + ICA with a warning on recordings with fewer than 4 channels or that do not fit the head model), *ASR + ICA* (channel QC and interpolation, zero-phase filtering, transient repair, ASR, ICA with component classification or blink regression, adaptive epoch rejection), *conservative*, *aggressive*, *rejection-only* and *legacy* (160 µV gate)
+- Adjustable rejection ceiling (µV), GEDAI strength, ASR cutoff and mains frequency
 - **Manual** - Use your hand-drawn artifact annotations to exclude marked segments, skipping ASR/ICA
 - Choose the method before each analysis run
 
@@ -472,6 +473,6 @@ MIT License - see LICENSE file for details.
 
 ## Acknowledgments
 
-- Artifact pipeline from DivergentNeuro `biofeedback-core`; feature definitions originally implemented with [MNE-Python](https://mne.tools/)
+- Artifact pipeline from DivergentNeuro `biofeedback-core`. GEDAI denoising is adapted from [GEDAIviewer](https://github.com/neurotuning/GEDAIviewer) (MIT) by the NeuroTuning group; the algorithm is patent pending and free for non-commercial use only; feature definitions originally implemented with [MNE-Python](https://mne.tools/)
 - UI components from [shadcn/ui](https://ui.shadcn.com/)
 - Inspired by open-source QEEG research tools

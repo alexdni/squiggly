@@ -3,7 +3,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { ANALYSIS_REFERENCES, ANALYSIS_REFERENCE_LABELS, ARTIFACT_PROFILES, type AnalysisReference } from '@/lib/constants';
+import {
+  ANALYSIS_REFERENCES,
+  ANALYSIS_REFERENCE_LABELS,
+  ARTIFACT_PROFILES,
+  DEFAULT_PREPROCESSING_CONFIG,
+  GEDAI_STRENGTHS,
+  type AnalysisReference,
+} from '@/lib/constants';
 import { isReferenceKind, REFERENCE_KINDS, REFERENCE_LABELS, type ReferenceKind } from '@/lib/eeg-labels';
 import type { AnalysisResults, DetectedEventResult } from '@/lib/analysis-results';
 import {
@@ -12,6 +19,7 @@ import {
   PHYSIOLOGICAL_PATH_LABELS,
   POLL_INTERVAL_MS,
   PROFILE_ASR_K,
+  GEDAI_STRENGTH_LABELS,
   PROFILE_DESCRIPTIONS,
   SETTING_LIMITS,
   buildPreprocessingConfig,
@@ -697,7 +705,7 @@ export default function AnalysisDetailsClient({
                       {ARTIFACT_PROFILES.map((p) => (
                         <option key={p} value={p}>
                           {PROFILE_DESCRIPTIONS[p].label}
-                          {p === 'full' ? ' (Recommended)' : ''}
+                          {p === DEFAULT_PREPROCESSING_CONFIG.profile ? ' (Recommended)' : ''}
                         </option>
                       ))}
                     </select>
@@ -705,6 +713,29 @@ export default function AnalysisDetailsClient({
                       {PROFILE_DESCRIPTIONS[settings.profile].description}
                     </p>
                   </div>
+                  {settings.profile === 'gedai' && (
+                    <div>
+                      <label htmlFor="gedai-strength" className="block text-sm font-semibold text-gray-900 mb-2">
+                        Denoising Strength
+                      </label>
+                      <select
+                        id="gedai-strength"
+                        value={settings.gedai_strength}
+                        onChange={(e) => updateSetting('gedai_strength', e.target.value as ArtifactSettings['gedai_strength'])}
+                        aria-describedby="gedai-strength-description"
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white text-gray-900"
+                      >
+                        {GEDAI_STRENGTHS.map((g) => (
+                          <option key={g} value={g}>
+                            {GEDAI_STRENGTH_LABELS[g].label}
+                          </option>
+                        ))}
+                      </select>
+                      <p id="gedai-strength-description" className="text-xs text-gray-600 mt-1">
+                        {GEDAI_STRENGTH_LABELS[settings.gedai_strength].description}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -749,7 +780,7 @@ export default function AnalysisDetailsClient({
                           ? `profile default (${PROFILE_ASR_K[settings.profile]})`
                           : 'not used'
                       }
-                      disabled={settings.artifact_mode !== 'pipeline' || settings.profile === 'rejectionOnly' || settings.profile === 'legacy'}
+                      disabled={settings.artifact_mode !== 'pipeline' || PROFILE_ASR_K[settings.profile] === null}
                       onChange={(e) => updateSetting('asr_k', Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : null)}
                       onBlur={(e) => updateSetting('asr_k', clampSetting('asr_k', e.target.valueAsNumber))}
                       aria-describedby="asr-k-help"
@@ -1092,6 +1123,13 @@ export default function AnalysisDetailsClient({
             settings.recorded_reference !== 'auto' ? settings.recorded_reference : results?.reference?.recorded
           }
           appliedReference={results?.reference?.applied}
+          recordingName={analysis.recording.filename}
+          denoiseMethod={results?.qc_report?.gedai?.ran ? 'GEDAI' : 'ASR/ICA'}
+          noiseTimeline={
+            results?.qc_report?.gedai?.ran
+              ? { epochSec: results.qc_report.gedai.enova_epoch_sec, values: results.qc_report.gedai.enova_per_epoch }
+              : null
+          }
         />
         </div>
 
@@ -1167,7 +1205,17 @@ export default function AnalysisDetailsClient({
                           : `Automatic pipeline${qc.profile ? ` – ${PROFILE_DESCRIPTIONS[qc.profile]?.label ?? qc.profile} profile` : ''}`}
                     </dd>
                   </div>
-                  {qc.physiological_path && (
+                  {qc.gedai && (
+                    <div className="flex flex-wrap gap-x-2 sm:col-span-2">
+                      <dt className="text-gray-700">Denoising:</dt>
+                      <dd className="text-gray-900 font-medium">
+                        {qc.gedai.ran
+                          ? `GEDAI (${GEDAI_STRENGTH_LABELS[qc.gedai.strength]?.label.toLowerCase() ?? qc.gedai.strength}) on ${qc.gedai.n_channels} channels; removed ${(qc.gedai.mean_enova * 100).toFixed(1)}% of the signal variance`
+                          : `GEDAI not applied${qc.gedai.skipped_reason ? ` (${qc.gedai.skipped_reason})` : ''}`}
+                      </dd>
+                    </div>
+                  )}
+                  {qc.physiological_path && !qc.gedai && (
                     <div className="flex flex-wrap gap-x-2">
                       <dt className="text-gray-700">Eye/muscle correction:</dt>
                       <dd className="text-gray-900 font-medium">
@@ -1187,7 +1235,7 @@ export default function AnalysisDetailsClient({
                       </dd>
                     </div>
                   )}
-                  {qc.asr && (
+                  {qc.asr && !qc.gedai && (
                     <div className="flex flex-wrap gap-x-2">
                       <dt className="text-gray-700">ASR:</dt>
                       <dd className="text-gray-900 font-medium">
@@ -1215,7 +1263,7 @@ export default function AnalysisDetailsClient({
                   )}
                   <div className="flex flex-wrap gap-x-2">
                     <dt className="text-gray-700">Engine:</dt>
-                    <dd className="text-gray-900 font-medium break-all">{engineLabel(engine)}</dd>
+                    <dd className="text-gray-900 font-medium break-all">{engineLabel(engine, qc.profile)}</dd>
                   </div>
                 </dl>
                 {qc.physiological_path === 'ica' && !isLegacyIca && (

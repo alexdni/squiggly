@@ -32,6 +32,26 @@ describe('qualityBlock', () => {
     expect(q.ica_removed_labels).toEqual(['eye-blink', 'muscle']);
   });
 
+  it('reports GEDAI denoising with a plain strength name and only when it ran', () => {
+    const gedai = (over: Record<string, unknown>) =>
+      ({ ran: true, strength: 'auto', n_channels: 19, dipole_shield: true, mean_enova: 0.0834, enova_epoch_sec: 1, enova_per_epoch: [], enova_per_channel: {}, ...over }) as never;
+    expect(qualityBlock(qc({ gedai: gedai({}) })).gedai).toEqual({ strength: 'balanced', fraction_removed: 0.083, channels: 19 });
+    expect(qualityBlock(qc({ gedai: gedai({ strength: 'auto+' }) })).gedai?.strength).toBe('strong');
+    expect(qualityBlock(qc()).gedai).toBeUndefined();
+    expect('gedai' in qualityBlock(qc())).toBe(false);
+    expect(qualityBlock(qc({ gedai: gedai({ ran: false }) })).gedai).toBeUndefined();
+    // stored results are untrusted: an unknown strength or a non-numeric fraction is not passed on
+    expect(qualityBlock(qc({ gedai: gedai({ strength: '/var/task/x' }) })).gedai).toBeUndefined();
+    expect(qualityBlock(qc({ gedai: gedai({ mean_enova: 'lots' }) })).gedai).toBeUndefined();
+  });
+
+  it('notes a recording GEDAI had to remove a lot from', () => {
+    const noisy = qualityBlock(qc({ gedai: { ran: true, strength: 'auto', n_channels: 19, mean_enova: 0.52 } as never }));
+    expect(noisy.reasons.some((r) => /GEDAI removed 52% of the signal variance/.test(r))).toBe(true);
+    const clean = qualityBlock(qc({ gedai: { ran: true, strength: 'auto', n_channels: 19, mean_enova: 0.05 } as never }));
+    expect(clean.reasons).toEqual([]);
+  });
+
   it('grades bad channels by the raw count, even when labels are dropped from output', () => {
     const q = qualityBlock(qc({ n_channels: 19, bad_channels: ['T7', 'x y', 'a b', 'c d'] }));
     expect(q.confidence).toBe('low');

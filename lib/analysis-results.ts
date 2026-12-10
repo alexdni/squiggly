@@ -116,7 +116,7 @@ export interface PsdData {
 }
 
 export type ArtifactMode = 'pipeline' | 'manual';
-export type ArtifactProfile = 'full' | 'conservative' | 'aggressive' | 'rejectionOnly' | 'legacy';
+export type ArtifactProfile = 'gedai' | 'full' | 'conservative' | 'aggressive' | 'rejectionOnly' | 'legacy';
 
 /** Rejected stretch of the recording, [start, end] in seconds from recording start. */
 export type TimeSpan = [number, number];
@@ -152,6 +152,20 @@ export interface QcReportSummary {
   ica_removed_labels?: string[];
   physiological_path?: 'ica' | 'blinkRegression' | 'skipped';
   asr?: { ran: boolean; k: number; fraction_windows_modified: number; skipped_reason?: string };
+  /** Present when the GEDAI profile ran. ENOVA = removed variance / input variance. */
+  gedai?: {
+    ran: boolean;
+    strength: 'auto-' | 'auto' | 'auto+';
+    n_channels: number;
+    dipole_shield: boolean;
+    mean_enova: number;
+    median_enova?: number;
+    enova_epoch_sec: number;
+    /** one value per `enova_epoch_sec` of the recording, from its start */
+    enova_per_epoch: number[];
+    enova_per_channel: Record<string, number>;
+    skipped_reason?: string;
+  };
   original_sfreq: number;
   final_sfreq: number;
   n_channels: number;

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { FilterSettings } from './types';
+import { SENSITIVITY_RANGE, WINDOW_SECONDS } from './viewerMode';
 
 interface EEGToolbarProps {
   filterSettings: FilterSettings;
@@ -38,6 +39,9 @@ export default function EEGToolbar({
     (field: keyof FilterSettings, value: string) => {
       const num = parseFloat(value);
       if (isNaN(num) || num < 0) return;
+      // Nothing typed: the box only mirrors a value set elsewhere (wheel, keyboard). Re-applying
+      // it here would write back settings captured before a later change.
+      if (num === filterSettings[field]) return;
       onFilterChange({ ...filterSettings, [field]: num });
     },
     [filterSettings, onFilterChange]
@@ -72,9 +76,9 @@ export default function EEGToolbar({
         <label className="text-xs font-semibold text-gray-700">Sens:</label>
         <input
           type="number"
-          min={10}
-          max={500}
-          step={10}
+          min={SENSITIVITY_RANGE.min}
+          max={SENSITIVITY_RANGE.max}
+          step={5}
           value={localSensitivity}
           onChange={(e) => setLocalSensitivity(e.target.value)}
           className="border border-gray-300 rounded-sm px-1.5 py-0.5 w-16 text-sm text-gray-900 bg-white"
@@ -95,10 +99,11 @@ export default function EEGToolbar({
           }
           className="border border-gray-300 rounded-sm px-1.5 py-0.5 text-sm text-gray-900 bg-white"
         >
-          <option value={5}>5s</option>
-          <option value={10}>10s</option>
-          <option value={15}>15s</option>
-          <option value={30}>30s</option>
+          {WINDOW_SECONDS.map((w) => (
+            <option key={w} value={w}>
+              {w}s
+            </option>
+          ))}
         </select>
       </div>
 

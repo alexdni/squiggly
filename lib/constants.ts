@@ -159,12 +159,19 @@ export const ANALYSIS_MAX_HZ = 45;
 // Read by lib/server/eeg/pipeline.ts (resolvePreprocessing). `artifact_mode: 'pipeline'` runs the biofeedback-core
 // artifact profile; 'manual' only excludes user-marked artifact annotations.
 export const ARTIFACT_PROFILES = [
+  'gedai',
   'full',
   'conservative',
   'aggressive',
   'rejectionOnly',
   'legacy',
 ] as const;
+
+/** GEDAI denoising strength: mild, balanced, strong. */
+export const GEDAI_STRENGTHS = ['auto-', 'auto', 'auto+'] as const;
+export type GedaiStrength = (typeof GEDAI_STRENGTHS)[number];
+/** GEDAI needs at least this many EEG channels; with fewer the `full` profile runs instead. */
+export const GEDAI_MIN_CHANNELS = 4;
 
 export const ANALYSIS_REFERENCES = ['average', 'linked_ears', 'as_recorded'] as const;
 export type AnalysisReference = (typeof ANALYSIS_REFERENCES)[number];
@@ -176,7 +183,9 @@ export const ANALYSIS_REFERENCE_LABELS: Record<AnalysisReference, string> = {
 
 export const DEFAULT_PREPROCESSING_CONFIG = {
   artifact_mode: 'pipeline' as 'pipeline' | 'manual',
-  profile: 'full' as (typeof ARTIFACT_PROFILES)[number],
+  profile: 'gedai' as (typeof ARTIFACT_PROFILES)[number],
+  /** how much the `gedai` profile removes */
+  gedai_strength: 'auto' as GedaiStrength,
   /** post-cleaning peak-to-peak ceiling per epoch, µV */
   rejection_threshold_uv: 160,
   /** ASR cutoff in standard deviations (lower = more aggressive); null = the profile's default */

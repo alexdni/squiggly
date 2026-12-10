@@ -5,14 +5,21 @@ import {
   ANALYSIS_REFERENCES,
   ARTIFACT_PROFILES,
   DEFAULT_PREPROCESSING_CONFIG,
+  GEDAI_STRENGTHS,
   type AnalysisReference,
+  type GedaiStrength,
 } from '@/lib/constants';
 import { isReferenceKind, REFERENCE_LABELS, type ReferenceKind } from '@/lib/eeg-labels';
 
 export type ArtifactProfileName = (typeof ARTIFACT_PROFILES)[number];
 
 export const PROFILE_DESCRIPTIONS: Record<ArtifactProfileName, { label: string; description: string }> = {
-  full: { label: 'Full', description: 'Channel QC + ASR + ICA + adaptive epoch rejection (recommended)' },
+  gedai: {
+    label: 'GEDAI',
+    description:
+      'Channel QC + GEDAI denoising against a head model + adaptive epoch rejection (recommended; needs 4 or more channels)',
+  },
+  full: { label: 'ASR + ICA', description: 'Channel QC + ASR + ICA + adaptive epoch rejection' },
   conservative: { label: 'Conservative', description: 'Gentler ASR (k = 30); removes at most 2 ICA components' },
   aggressive: { label: 'Aggressive', description: 'Stronger ASR (k = 10) for noisy recordings' },
   rejectionOnly: { label: 'Rejection only', description: 'No ASR or ICA; bad epochs are rejected only' },
@@ -21,11 +28,18 @@ export const PROFILE_DESCRIPTIONS: Record<ArtifactProfileName, { label: string; 
 
 /** ASR cutoff each profile uses when `asr_k` is null; null where the profile runs no ASR. */
 export const PROFILE_ASR_K: Record<ArtifactProfileName, number | null> = {
+  gedai: null,
   full: 20,
   conservative: 30,
   aggressive: 10,
   rejectionOnly: null,
   legacy: null,
+};
+
+export const GEDAI_STRENGTH_LABELS: Record<GedaiStrength, { label: string; description: string }> = {
+  'auto-': { label: 'Mild', description: 'Removes less; keeps more of the borderline activity' },
+  auto: { label: 'Balanced', description: 'Tuned automatically to the recording (recommended)' },
+  'auto+': { label: 'Strong', description: 'For heavy eye, muscle and movement artifacts; can also remove some brain signal' },
 };
 
 export const SETTING_LIMITS = {
@@ -36,6 +50,8 @@ export const SETTING_LIMITS = {
 export interface ArtifactSettings {
   artifact_mode: 'pipeline' | 'manual';
   profile: ArtifactProfileName;
+  /** used by the `gedai` profile */
+  gedai_strength: GedaiStrength;
   rejection_threshold_uv: number;
   /** null = the profile's own ASR cutoff */
   asr_k: number | null;
@@ -88,6 +104,9 @@ export function settingsFromConfig(pre: Record<string, unknown> | null | undefin
   return {
     artifact_mode: p.artifact_mode === 'manual' ? 'manual' : 'pipeline',
     profile: isProfile(p.profile) ? p.profile : DEFAULT_PREPROCESSING_CONFIG.profile,
+    gedai_strength: (GEDAI_STRENGTHS as readonly unknown[]).includes(p.gedai_strength)
+      ? (p.gedai_strength as GedaiStrength)
+      : DEFAULT_PREPROCESSING_CONFIG.gedai_strength,
     rejection_threshold_uv: clampSetting(
       'rejection_threshold_uv',
       num(p.rejection_threshold_uv, DEFAULT_PREPROCESSING_CONFIG.rejection_threshold_uv)
@@ -113,6 +132,7 @@ export function buildPreprocessingConfig(
     ...out,
     artifact_mode: settings.artifact_mode,
     profile: settings.profile,
+    gedai_strength: settings.gedai_strength,
     rejection_threshold_uv: clampSetting('rejection_threshold_uv', settings.rejection_threshold_uv),
     asr_k: clampSetting('asr_k', settings.asr_k),
     line_freq: settings.line_freq,
@@ -161,6 +181,7 @@ export function engineFamily(engine: string | null | undefined): 'hybrid' | 'pyt
   return engine ? 'hybrid' : 'python';
 }
 
-export function engineLabel(engine: string | null | undefined): string {
-  return engineFamily(engine) === 'hybrid' ? 'Hybrid ASR + ICA pipeline' : 'Python worker (legacy)';
+export function engineLabel(engine: string | null | undefined, profile?: string | null): string {
+  if (engineFamily(engine) !== 'hybrid') return 'Python worker (legacy)';
+  return profile === 'gedai' ? 'GEDAI denoising pipeline' : 'Hybrid ASR + ICA pipeline';
 }

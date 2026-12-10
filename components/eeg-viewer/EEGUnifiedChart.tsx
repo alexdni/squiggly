@@ -91,6 +91,15 @@ interface EEGUnifiedChartProps {
   onChartClick?: (time: number, pxAboveBottom: number) => void;
   /** trace segments to draw in colour on top of their channel: `row` indexes rowLabels */
   traceHighlights?: { row: number; startSec: number; endSec: number; color: string }[];
+  /** fill the parent's height instead of sizing to the number of rows (EEG Viewer mode) */
+  fill?: boolean;
+  /**
+   * Vertical wheel without Shift. When given, the chart takes the wheel instead of leaving it to
+   * the page: `ctrl` is true for Ctrl/Cmd+wheel (and trackpad pinch).
+   */
+  onWheelZoom?: (direction: 1 | -1, ctrl: boolean) => void;
+  /** colour of the main traces (default dark grey) */
+  traceColor?: string;
 }
 
 const MAIN_COLOR = '#374151';
@@ -114,6 +123,9 @@ export default function EEGUnifiedChart({
   onDragCancel,
   onChartClick,
   traceHighlights,
+  fill = false,
+  onWheelZoom,
+  traceColor,
 }: EEGUnifiedChartProps) {
   const chartRef = useRef<ChartJS<'line'> | null>(null);
 
@@ -139,7 +151,7 @@ export default function EEGUnifiedChart({
         x: timeLabels[j],
         y: v + offsets[i],
       })),
-      borderColor: hasOverlay ? MAIN_COLOR_OVER_OVERLAY : MAIN_COLOR,
+      borderColor: traceColor ?? (hasOverlay ? MAIN_COLOR_OVER_OVERLAY : MAIN_COLOR),
       backgroundColor: 'transparent',
       borderWidth: 1,
       pointRadius: 0,
@@ -186,7 +198,7 @@ export default function EEGUnifiedChart({
     }
 
     return { datasets };
-  }, [filteredSignals, overlaySignals, timeLabels, cleanedLabels, offsets, traceHighlights]);
+  }, [filteredSignals, overlaySignals, timeLabels, cleanedLabels, offsets, traceHighlights, traceColor]);
 
   // Y-axis range
   const yMin = -(nRows - 1) * spacing - sensitivityMicrovolts;
@@ -309,15 +321,26 @@ export default function EEGUnifiedChart({
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !onPan) return;
+    let zoomCarry = 0;
     const onWheel = (e: WheelEvent) => {
       const px = wheelPanPixels(e);
-      if (px === 0) return;
+      if (px === 0) {
+        if (!onWheelZoom || e.deltaY === 0) return;
+        e.preventDefault();
+        // one step per notch; trackpads send many small deltas, so accumulate them
+        zoomCarry += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+        if (Math.abs(zoomCarry) < 40) return;
+        const direction = zoomCarry > 0 ? 1 : -1;
+        zoomCarry = 0;
+        onWheelZoom(direction, e.ctrlKey || e.metaKey);
+        return;
+      }
       e.preventDefault();
       onPan(px * secondsPerPixel());
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [onPan, secondsPerPixel]);
+  }, [onPan, onWheelZoom, secondsPerPixel]);
 
   // Drag: the trace follows the pointer. A press that barely moves stays a click.
   const pan = useRef<{ x: number; lastX: number; moved: boolean } | null>(null);
@@ -432,7 +455,7 @@ export default function EEGUnifiedChart({
       onKeyDown={handleKeyDown}
       className="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-neuro-primary rounded-sm"
       style={{
-        height: `${chartHeight}px`,
+        height: fill ? '100%' : `${chartHeight}px`,
         cursor: isAnnotateMode ? 'crosshair' : !onPan ? 'default' : isPanning ? 'grabbing' : 'grab',
         userSelect: 'none',
       }}

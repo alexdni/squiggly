@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { writeEdf } from '../export/writers';
 import { readEdfHeader } from '../io/edf';
-import { AnalysisJobError, buildPipelineConfig, removeMains, resolvePreprocessing, runAnalysis, spansFromKeep } from '../pipeline';
+import { AnalysisJobError, buildPipelineConfig, effectiveProfile, removeMains, resolvePreprocessing, runAnalysis, spansFromKeep } from '../pipeline';
 import { ensureKernel } from '../sloreta/compute';
 import { runTheraq } from '../theraqJob';
 import { edfBytes, FS, LABELS, rng, synthetic } from './synthetic';
@@ -238,11 +240,90 @@ describe('runAnalysis', () => {
   }, 60_000);
 });
 
+describe('GEDAI denoising', () => {
+  // GEDAIviewer's demo: 60 s, 19 channels, eye artifact at 16-20 s and muscle artifact at 36-40 s
+  const demo = () => new Uint8Array(readFileSync(path.join(__dirname, '../__fixtures__/gedai/demo_eeg_19ch_60s.edf')));
+  const analyse = (bytes: Uint8Array, preprocessing: Record<string, unknown>, end = 60) =>
+    runAnalysis({ bytes, format: 'edf', segments: { eo: { start: 0, end } }, preprocessing, engine: 'test' }).results
+      .qc_report;
+
+  it('is the default profile and reports what it removed, second by second', () => {
+    const qc = analyse(demo(), {});
+    expect(qc.profile).toBe('gedai');
+    expect(qc.gedai).toMatchObject({ ran: true, strength: 'auto', dipole_shield: true, enova_epoch_sec: 1 });
+    expect(qc.gedai!.n_channels).toBeGreaterThanOrEqual(15);
+    expect(qc.gedai!.mean_enova).toBeGreaterThan(0.01);
+    expect(qc.gedai!.median_enova).toBeLessThan(0.6);
+    const e = qc.gedai!.enova_per_epoch;
+    expect(e).toHaveLength(60);
+    // far more is removed in the artifact windows than in the clean start
+    expect(Math.max(e[17], e[18])).toBeGreaterThan(3 * e[1]);
+    expect(Math.max(e[37], e[38])).toBeGreaterThan(3 * e[1]);
+    expect(Object.keys(qc.gedai!.enova_per_channel).length).toBe(qc.gedai!.n_channels);
+    expect(qc.ica_components_removed).toBe(0);
+    expect(qc.warnings!.some((w) => /GEDAI/.test(w))).toBe(false);
+  }, 120_000);
+
+  it('applies the chosen strength', () => {
+    expect(analyse(demo(), { gedai_strength: 'auto+' }).gedai).toMatchObject({ ran: true, strength: 'auto+' });
+  }, 120_000);
+
+  it('runs ASR + ICA instead, with a warning, when the recording does not fit the head model', () => {
+    // One signal common to every channel (so channel QC sees correlated neighbours) plus each
+    // channel's own noise. The average reference removes the common part, and what is left has no
+    // spatial structure: nothing in it looks like a brain source seen across the scalp.
+    const rand = rng(11);
+    const n = 120 * FS;
+    const common = new Float64Array(n);
+    for (let i = 1; i < n; i++) common[i] = 0.95 * common[i - 1] + (rand() - 0.5) * 30;
+    const independent = LABELS.map(() => {
+      const x = new Float64Array(n);
+      let slow = 0;
+      for (let i = 0; i < n; i++) {
+        slow = 0.95 * slow + (rand() - 0.5) * 12;
+        x[i] = common[i] + slow;
+      }
+      return x;
+    });
+    const qc = analyse(writeEdf({ labels: [...LABELS], data: independent, sampleRate: FS }, { bdf: false }), {}, 120);
+    expect(qc.profile).toBe('full');
+    expect(qc.gedai).toBeUndefined();
+    expect(qc.asr).toBeDefined();
+    expect(qc.warnings!.some((w) => /GEDAI denoising was not applied.*does not fit the head model/.test(w))).toBe(true);
+  }, 120_000);
+
+  it('runs ASR + ICA instead, with a warning, on a recording with too few channels', () => {
+    const bytes = writeEdf({ labels: LABELS.slice(0, 3), data: synthetic(120).slice(0, 3), sampleRate: FS }, { bdf: false });
+    const qc = analyse(bytes, {}, 120);
+    expect(qc.profile).toBe('full');
+    expect(qc.gedai).toBeUndefined();
+    expect(qc.warnings!.some((w) => /GEDAI denoising needs at least 4/.test(w))).toBe(true);
+  }, 120_000);
+});
+
 describe('config mapping', () => {
-  it('maps Python-era configs onto the full profile', () => {
+  it('maps Python-era configs onto the default pipeline profile', () => {
     const cfg = resolvePreprocessing({ artifact_mode: 'ica', ica_method: 'sobi' } as never);
     expect(cfg.artifact_mode).toBe('pipeline');
-    expect(cfg.profile).toBe('full');
+    expect(cfg.profile).toBe('gedai');
+    expect(cfg.gedai_strength).toBe('auto');
+  });
+
+  it('passes the GEDAI strength to the engine and ignores ASR k on that profile', () => {
+    const cfg = resolvePreprocessing({ profile: 'gedai', gedai_strength: 'auto+', asr_k: 12 });
+    const built = buildPipelineConfig(cfg, 250);
+    expect(built.profile).toBe('gedai');
+    expect(built.gedai).toEqual({ strength: 'auto+' });
+    expect(built.asr).toBeUndefined();
+    expect(resolvePreprocessing({ gedai_strength: 'max' } as never).gedai_strength).toBe('auto');
+  });
+
+  it('falls back to ASR + ICA when there are too few channels for GEDAI', () => {
+    const cfg = resolvePreprocessing({});
+    expect(effectiveProfile(cfg, 19)).toBe('gedai');
+    expect(effectiveProfile(cfg, 4)).toBe('gedai');
+    expect(effectiveProfile(cfg, 2)).toBe('full');
+    expect(effectiveProfile(resolvePreprocessing({ profile: 'aggressive' }), 2)).toBe('aggressive');
   });
 
   it('only overrides ASR k when the user set it', () => {

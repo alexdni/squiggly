@@ -13,6 +13,8 @@ export interface QualityBlock {
   ica_components_removed: number;
   ica_removed_labels: string[];
   asr_applied: boolean;
+  /** present when GEDAI denoising ran: how hard it was set and the share of signal variance it removed */
+  gedai?: { strength: 'mild' | 'balanced' | 'strong'; fraction_removed: number; channels: number };
   warnings: string[];
   confidence: Confidence;
   reasons: string[];
@@ -38,6 +40,24 @@ const MAX_REJECTION_PCT = 30;
 const MAX_BAD_CHANNEL_FRACTION = 0.15;
 const MIN_CLEAN_EPOCHS = 20;
 const MAX_ICA_COMPONENTS = 5;
+/** GEDAI removing more than this share of the variance marks a very noisy recording. */
+const HIGH_GEDAI_REMOVAL = 0.4;
+const GEDAI_STRENGTH_NAMES = { 'auto-': 'mild', auto: 'balanced', 'auto+': 'strong' } as const;
+
+/** Stored results are untrusted JSON: only numbers and a known strength are passed on. */
+function gedaiBlock(qc: QcReportSummary): QualityBlock['gedai'] | null {
+  const g = qc.gedai as Record<string, unknown> | undefined;
+  if (!g || g.ran !== true) return null;
+  const strength = GEDAI_STRENGTH_NAMES[g.strength as keyof typeof GEDAI_STRENGTH_NAMES];
+  const removed = g.mean_enova;
+  const channels = g.n_channels;
+  if (!strength || typeof removed !== 'number' || !Number.isFinite(removed)) return null;
+  return {
+    strength,
+    fraction_removed: Math.round(Math.max(0, removed) * 1000) / 1000,
+    channels: typeof channels === 'number' && Number.isFinite(channels) ? Math.round(channels) : 0,
+  };
+}
 
 export function worse(a: Confidence, b: Confidence): Confidence {
   return ORDER[Math.min(ORDER.indexOf(a), ORDER.indexOf(b))];
@@ -95,6 +115,13 @@ export function qualityBlock(qc: QcReportSummary, condition?: 'eo' | 'ec'): Qual
     }
   }
 
+  const gedai = gedaiBlock(qc);
+  if (gedai && gedai.fraction_removed > HIGH_GEDAI_REMOVAL) {
+    reasons.push(
+      `GEDAI removed ${Math.round(gedai.fraction_removed * 100)}% of the signal variance (more than ${Math.round(HIGH_GEDAI_REMOVAL * 100)}%); a recording this noisy leaves less to trust`
+    );
+  }
+
   if (qc.ica_components_removed > MAX_ICA_COMPONENTS) {
     reasons.push(`${qc.ica_components_removed} ICA components removed (more than ${MAX_ICA_COMPONENTS}); ICA can distort signal`);
   }
@@ -107,6 +134,7 @@ export function qualityBlock(qc: QcReportSummary, condition?: 'eo' | 'ec'): Qual
     ica_components_removed: qc.ica_components_removed,
     ica_removed_labels: (Array.isArray(qc.ica_removed_labels) ? qc.ica_removed_labels : []).map(engineText).filter((l) => l.length > 0),
     asr_applied: qc.asr?.ran === true,
+    ...(gedai ? { gedai } : {}),
     warnings: (qc.warnings ?? []).map(sanitizeWarning).filter((w) => w.length > 0),
     confidence,
     reasons,

@@ -3,7 +3,7 @@
 // on the main thread in runAnalysisJob.ts.
 //
 // Flow: load + channel selection → periodic artifacts found (and subtracted if asked) →
-// biofeedback-core artifact pipeline (profile or manual) →
+// biofeedback-core artifact pipeline (GEDAI or an ASR + ICA profile, or manual) →
 // average reference over channels that survived QC → 2 s feature epochs per EO/EC segment, kept
 // only where the pipeline kept the data and no manual artifact overlaps → features + spectrograms.
 
@@ -30,7 +30,17 @@ import type {
   SpectrogramData,
   TimeSpan,
 } from '@/lib/analysis-results';
-import { ANALYSIS_MAX_HZ, ANALYSIS_REFERENCES, DEFAULT_PREPROCESSING_CONFIG, type AnalysisReference } from '@/lib/constants';
+import {
+  ANALYSIS_MAX_HZ,
+  ANALYSIS_REFERENCES,
+  ARTIFACT_PROFILES,
+  DEFAULT_PREPROCESSING_CONFIG,
+  GEDAI_MIN_CHANNELS,
+  GEDAI_STRENGTHS,
+  type AnalysisReference,
+  type GedaiStrength,
+} from '@/lib/constants';
+import { loadGedaiAssets } from './gedaiAssets';
 import { eegFilterSections, sosFiltFilt } from '@/lib/dsp/zeroPhase';
 import { writeCsv, writeEdf } from './export/writers';
 import { computeHrv } from './hrv';
@@ -100,15 +110,13 @@ export class AnalysisJobError extends Error {
 
 export type ProgressFn = (stage: string) => void;
 
-const PROFILES = ['full', 'conservative', 'aggressive', 'rejectionOnly', 'legacy'] as const;
-
 const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
 
 /**
  * Stored settings → a complete, range-checked config. Stored configs come from clients, so every
  * field is clamped here (a zero epoch length would otherwise loop forever in the worker).
- * Python-era configs ('ica' mode, SOBI keys) map to the `full` profile.
+ * A config that names no profile (Python-era 'ica' mode, SOBI keys) gets the default one.
  */
 export function resolvePreprocessing(stored: AnalysisJobInput['preprocessing']): PreprocessingConfig {
   const d = DEFAULT_PREPROCESSING_CONFIG;
@@ -116,9 +124,12 @@ export function resolvePreprocessing(stored: AnalysisJobInput['preprocessing']):
   const highPass = num(s.high_pass_hz, 0.1, 5, d.high_pass_hz);
   return {
     artifact_mode: s.artifact_mode === 'manual' ? 'manual' : 'pipeline',
-    profile: (PROFILES as readonly unknown[]).includes(s.profile)
+    profile: (ARTIFACT_PROFILES as readonly unknown[]).includes(s.profile)
       ? (s.profile as PreprocessingConfig['profile'])
-      : 'full',
+      : d.profile,
+    gedai_strength: (GEDAI_STRENGTHS as readonly unknown[]).includes(s.gedai_strength)
+      ? (s.gedai_strength as GedaiStrength)
+      : d.gedai_strength,
     rejection_threshold_uv: num(s.rejection_threshold_uv, 20, 1000, d.rejection_threshold_uv),
     asr_k: s.asr_k == null ? null : num(s.asr_k, 5, 100, 20),
     line_freq: s.line_freq === 50 ? 50 : 60,
@@ -148,6 +159,15 @@ export const BELOW_LOW_PASS_CHANNEL_QC = { hfNoiseZ: Infinity } as const;
  */
 export const EVENT_DETECTION = { enabled: true, exclude: false } as const;
 
+/**
+ * The profile that will actually run. GEDAI compares the recording with a head model across
+ * channels, so it needs a montage: with fewer than GEDAI_MIN_CHANNELS channels (a headband) the
+ * ASR + ICA profile runs instead.
+ */
+export function effectiveProfile(cfg: PreprocessingConfig, nChannels: number): PreprocessingConfig['profile'] {
+  return cfg.profile === 'gedai' && nChannels < GEDAI_MIN_CHANNELS ? 'full' : cfg.profile;
+}
+
 export function buildPipelineConfig(
   cfg: PreprocessingConfig,
   sampleRate: number
@@ -175,7 +195,11 @@ export function buildPipelineConfig(
     channelQc: BELOW_LOW_PASS_CHANNEL_QC,
     rejection: { postCleanCeilingUv: cfg.rejection_threshold_uv },
     legacy: { absoluteCeilingUv: cfg.rejection_threshold_uv, legacyFilter: { highHz: lowPass } },
-    ...(cfg.asr_k != null ? { asr: { k: cfg.asr_k } } : {}),
+    ...(cfg.profile === 'gedai'
+      ? { gedai: { strength: cfg.gedai_strength } }
+      : cfg.asr_k != null
+        ? { asr: { k: cfg.asr_k } }
+        : {}),
     events: EVENT_DETECTION,
   };
 }
@@ -474,6 +498,9 @@ export function removeMains(data: Float64Array[], sampleRate: number, lineHz: nu
   return data.map((d) => (d.length > 2 * pad ? sosFiltFilt(sections, d, pad) : d));
 }
 
+const runsGedai = (config: PartialPipelineConfig): boolean =>
+  config.stages ? config.stages.includes('gedai') : config.profile === 'gedai';
+
 /**
  * Run the artifact pipeline and re-reference to the average of the usable channels.
  * `eventInputs` is only read by the engine when `config.events.enabled`.
@@ -495,7 +522,8 @@ export function cleanEeg(eeg: LoadedEeg, config: PartialPipelineConfig, eventInp
         reference: 'source',
       },
       config,
-      { eventInputs }
+      // Read from disk only when the config runs GEDAI
+      { eventInputs, ...(runsGedai(config) ? { gedaiAssets: loadGedaiAssets() } : {}) }
     );
   } catch (err) {
     if (err instanceof InsufficientChannelsError) {
@@ -521,6 +549,42 @@ export function cleanEeg(eeg: LoadedEeg, config: PartialPipelineConfig, eventInp
   };
 }
 
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/**
+ * Clean with the configured profile. GEDAI only suits recordings that fit its head model, so the
+ * ASR + ICA profile runs instead (and says so in the warnings) when there are too few channels,
+ * or when GEDAI's own model-fit guard discarded its result. `build` turns the settings into the
+ * engine config for the profile that runs.
+ */
+export function cleanWithProfile(
+  eeg: LoadedEeg,
+  cfg: PreprocessingConfig,
+  build: (cfg: PreprocessingConfig) => PartialPipelineConfig,
+  eventInputs?: EventInputs
+): { cleaned: CleanedEeg; profile: PreprocessingConfig['profile']; pipelineConfig: PartialPipelineConfig; warnings: string[] } {
+  const pipeline = cfg.artifact_mode !== 'manual';
+  let profile = effectiveProfile(cfg, eeg.labels.length);
+  const warnings: string[] = [];
+  if (pipeline && profile !== cfg.profile) {
+    warnings.push(
+      `GEDAI denoising needs at least ${GEDAI_MIN_CHANNELS} EEG channels; this recording has ${eeg.labels.length}, so the ASR + ICA pipeline was used.`
+    );
+  }
+  let pipelineConfig = build({ ...cfg, profile });
+  let cleaned = cleanEeg(eeg, pipelineConfig, eventInputs);
+  const gedai = cleaned.result.report.gedai;
+  if (pipeline && profile === 'gedai' && gedai && !gedai.ran) {
+    warnings.push(
+      `GEDAI denoising was not applied${gedai.skippedReason ? `: ${gedai.skippedReason.replace(/^GEDAI /, '')}` : ''}. The ASR + ICA pipeline was used instead.`
+    );
+    profile = 'full';
+    pipelineConfig = build({ ...cfg, profile });
+    cleaned = cleanEeg(eeg, pipelineConfig, eventInputs);
+  }
+  return { cleaned, profile, pipelineConfig, warnings };
+}
+
 export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () => {}): AnalysisJobOutput {
   const t0 = Date.now();
   const cfg = resolvePreprocessing(input.preprocessing);
@@ -542,12 +606,13 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
   if (periodicRemoved) eeg = { ...eeg, data: removePeriodicArtifacts(eeg, periodicFound, periodicArtifacts) };
 
   progress('cleaning');
-  const pipelineConfig = buildPipelineConfig(cfg, eeg.sampleRate);
-  const { result, labels, data, commonMode } = cleanEeg(
+  const { cleaned: cleanedEeg, profile, pipelineConfig, warnings: profileWarnings } = cleanWithProfile(
     eeg,
-    pipelineConfig,
+    cfg,
+    (c) => buildPipelineConfig(c, eeg.sampleRate),
     eventInputsFor(eeg, input.dismissedEventIds)
   );
+  const { result, labels, data, commonMode } = cleanedEeg;
 
   progress('epoching');
   const report = result.report;
@@ -752,7 +817,7 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
   const rate = (s?: SegmentEpochs) => (s ? pct(s.kept, s.total) : 0);
   const qc: QcReportSummary = {
     artifact_mode: cfg.artifact_mode,
-    profile: cfg.artifact_mode === 'manual' ? undefined : cfg.profile,
+    profile: cfg.artifact_mode === 'manual' ? undefined : profile,
     artifact_rejection_rate: pct(keptEpochs, totalEpochs),
     eo_rejection_rate: rate(segs.eo),
     ec_rejection_rate: rate(segs.ec),
@@ -773,6 +838,26 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
       fraction_windows_modified: report.asr.fractionWindowsModified,
       skipped_reason: report.asr.skippedReason,
     },
+    ...(report.gedai
+      ? {
+          gedai: {
+            ran: report.gedai.ran,
+            strength: report.gedai.strength as GedaiStrength,
+            n_channels: report.gedai.nChannels,
+            dipole_shield: report.gedai.dipoleShield,
+            mean_enova: round3(report.gedai.meanEnova),
+            median_enova: round3(report.gedai.medianEnova),
+            enova_epoch_sec: report.gedai.enovaEpochSec,
+            enova_per_epoch: report.gedai.enovaPerEpoch.map(round3),
+            enova_per_channel: Object.fromEntries(
+              report.gedai.enovaPerChannel
+                .map((v, i) => [report.channels[i].label, round3(v)] as const)
+                .filter(([, v]) => v >= 0)
+            ),
+            skipped_reason: report.gedai.skippedReason,
+          },
+        }
+      : {}),
     retained_seconds: report.rejection.retainedSec,
     original_sfreq: eeg.originalSampleRate,
     final_sfreq: cleaned.sampleRate,
@@ -781,6 +866,7 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
     manual_artifact_epochs_count: cfg.artifact_mode === 'manual' || manual.length > 0 ? manual.length : undefined,
     timeline: rejectionTimeline(result),
     warnings: [
+      ...profileWarnings,
       ...report.warnings,
       ...referenceWarnings,
       ...hrvWarnings,

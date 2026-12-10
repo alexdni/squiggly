@@ -12,7 +12,8 @@ describe('settingsFromConfig', () => {
   it('uses defaults for an empty config', () => {
     expect(settingsFromConfig(undefined)).toEqual({
       artifact_mode: 'pipeline',
-      profile: 'full',
+      profile: 'gedai',
+      gedai_strength: 'auto',
       rejection_threshold_uv: 160,
       asr_k: null,
       line_freq: 60,
@@ -55,7 +56,12 @@ describe('settingsFromConfig', () => {
   it('reads and clamps stored values, rejecting unknown profiles', () => {
     const s = settingsFromConfig({ profile: 'aggressive', rejection_threshold_uv: 9000, asr_k: 2, line_freq: 50 });
     expect(s).toMatchObject({ profile: 'aggressive', rejection_threshold_uv: 500, asr_k: 5, line_freq: 50 });
-    expect(settingsFromConfig({ profile: 'sobi', line_freq: 55 })).toMatchObject({ profile: 'full', line_freq: 60 });
+    expect(settingsFromConfig({ profile: 'sobi', line_freq: 55, gedai_strength: 'max' })).toMatchObject({
+      profile: 'gedai',
+      gedai_strength: 'auto',
+      line_freq: 60,
+    });
+    expect(settingsFromConfig({ profile: 'gedai', gedai_strength: 'auto+' }).gedai_strength).toBe('auto+');
   });
 });
 
@@ -75,6 +81,7 @@ describe('buildPreprocessingConfig', () => {
       {
         artifact_mode: 'pipeline',
         profile: 'conservative',
+        gedai_strength: 'auto-',
         rejection_threshold_uv: 1000,
         asr_k: null,
         line_freq: 50,
@@ -88,6 +95,7 @@ describe('buildPreprocessingConfig', () => {
     expect(out).toMatchObject({
       artifact_mode: 'pipeline',
       profile: 'conservative',
+      gedai_strength: 'auto-',
       rejection_threshold_uv: 500,
       asr_k: null,
       line_freq: 50,

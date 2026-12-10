@@ -7,7 +7,7 @@ import type { PartialPipelineConfig } from '@divergentneuro/biofeedback-core';
 import type { TheraqPhase, TheraqResults } from '@/lib/theraq';
 import { analyzeTheraq, TheraqAnalysisError } from '@/lib/server/theraq';
 import { loadRecording, type SourceFormat } from './io/loadRecording';
-import { AnalysisJobError, BELOW_LOW_PASS_CHANNEL_QC, cleanEeg, resolvePreprocessing, type PreprocessingConfig, type ProgressFn } from './pipeline';
+import { AnalysisJobError, BELOW_LOW_PASS_CHANNEL_QC, cleanWithProfile, resolvePreprocessing, type PreprocessingConfig, type ProgressFn } from './pipeline';
 
 export interface TheraqJobInput {
   phases: Partial<Record<TheraqPhase, { bytes: Uint8Array; format: SourceFormat }>>;
@@ -32,6 +32,15 @@ export function theraqPipelineConfig(cfg: PreprocessingConfig, sampleRate: numbe
       filter,
     };
   }
+  if (cfg.profile === 'gedai') {
+    return {
+      profile: 'gedai',
+      stages: ['channelQc', 'temporalFilter', 'gedai', 'qcReport'],
+      channelQc: BELOW_LOW_PASS_CHANNEL_QC,
+      filter,
+      gedai: { strength: cfg.gedai_strength },
+    };
+  }
   return {
     profile: cfg.profile,
     stages: ['channelQc', 'temporalFilter', 'transientRepair', 'asr', 'physiological', 'qcReport'],
@@ -47,7 +56,7 @@ export function runTheraq(input: TheraqJobInput, progress: ProgressFn = () => {}
   for (const [phase, file] of Object.entries(input.phases) as [TheraqPhase, { bytes: Uint8Array; format: SourceFormat }][]) {
     progress(`cleaning ${phase}`);
     const eeg = loadRecording(file.bytes, file.format);
-    const { labels, data, result } = cleanEeg(eeg, theraqPipelineConfig(cfg, eeg.sampleRate));
+    const { labels, data, result } = cleanWithProfile(eeg, cfg, (c) => theraqPipelineConfig(c, eeg.sampleRate)).cleaned;
     const len = Math.round(cfg.epoch_duration * eeg.sampleRate);
     if (!(len >= 1)) throw new AnalysisJobError(`Invalid epoch length ${cfg.epoch_duration}s`);
     const epochs: Float64Array[][] = [];
