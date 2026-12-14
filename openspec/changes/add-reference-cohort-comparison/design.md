@@ -26,6 +26,15 @@ all move EEG power by amounts comparable to the differences a norm is meant to s
   blocks passed as manual artifacts, so cleaning runs on the continuous recording.
 - **LEMON ages are 5-year bins**; the midpoint is used.
 
+- **Coherence is modelled per pair on the logit scale**, on the average reference and the Laplacian
+  (the two the cohort has; none of its recordings is on linked ears). Pairs with an interpolated
+  channel are left out of the cohort fit and of a recording's scores: an interpolated channel is a
+  mix of its neighbours and reads near 1 with them. Added as model `v2` from the stored cohort
+  results, with no re-analysis; every `v1` fit is unchanged in `v2`.
+- **Coherence depends on the number of epochs** (unrelated signals read about 1 / epochs). All but
+  four cohort recordings per condition have 60 or more; a recording with fewer gets a note beside
+  its coherence z-scores rather than a correction.
+
 ## Risks
 - Four sites is a weak estimate of between-site spread. Leave-one-site-out z-scores are stored
   with the model (`reference_norm_models.validation`) so the bias for an unseen site is on record.

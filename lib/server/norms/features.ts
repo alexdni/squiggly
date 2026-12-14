@@ -4,18 +4,23 @@
 //
 // Keys: abs.<band>.<ch> (µV²), rel.<band>.<ch> (fraction of 1-45 Hz), psd.<hz>.<ch> (µV²/Hz in
 // the 1 Hz bin starting at <hz>), psdrel.<hz>.<ch> (that bin's share of the channel's total),
-// iaf.<ch> (Hz), lzc.<ch>, tbr.<region>, atr.<region>, asym.<pair>, net.<band>.<metric>.
+// iaf.<ch> (Hz), lzc.<ch>, tbr.<region>, atr.<region>, asym.<pair>, net.<band>.<metric>,
+// coh.<band>.<chA>.<chB> and cohlap.<band>.<chA>.<chB> (magnitude-squared coherence on the average
+// reference and on the Laplacian; chA before chB in NORM_CHANNELS order).
 
 import { BAND_NAMES, CONNECTIVITY_BAND_NAMES, type AnalysisResults, type Condition } from '@/lib/analysis-results';
 import { CHANNELS_10_20 } from '@/lib/eeg-labels';
 import { binChannels, HZ_BINS } from '@/lib/psd-bins';
+import { COHERENCE_FAMILIES } from '@/lib/reference-comparison';
 import { computeAsymmetry, computeBandRatios } from '@/lib/server/eeg/features/derived';
 
 export const NORM_CHANNELS: readonly string[] = CHANNELS_10_20;
 
 const NETWORK_METRICS = ['global_efficiency', 'mean_clustering_coefficient', 'interhemispheric_connectivity'] as const;
 
-type Results = Pick<AnalysisResults, 'band_power' | 'alpha_peak' | 'lzc' | 'connectivity' | 'psd'>;
+type Results = Pick<AnalysisResults, 'band_power' | 'alpha_peak' | 'lzc' | 'connectivity' | 'psd'> & {
+  qc_report?: Pick<AnalysisResults['qc_report'], 'interpolated_channels'> | null;
+};
 
 export function normFeatures(results: Results, cond: Condition): Record<string, number> {
   const out: Record<string, number> = {};
@@ -67,6 +72,30 @@ export function normFeatures(results: Results, cond: Condition): Record<string, 
   if (net) {
     for (const band of CONNECTIVITY_BAND_NAMES) {
       for (const m of NETWORK_METRICS) put(`net.${band}.${m}`, net[band]?.[m]);
+    }
+  }
+
+  // An interpolated channel is a mix of its neighbours, so its coherence with them reads near 1
+  // whatever the brain did: those pairs are left out on both sides.
+  const interpolated = new Set(results.qc_report?.interpolated_channels ?? []);
+  const conn = results.connectivity?.[cond];
+  for (const [family, coherence] of [
+    [COHERENCE_FAMILIES.average, conn?.coherence],
+    [COHERENCE_FAMILIES.laplacian, conn?.coherence_refs?.laplacian],
+  ] as const) {
+    if (!coherence?.matrices) continue;
+    for (const band of CONNECTIVITY_BAND_NAMES) {
+      const m = coherence.matrices[band];
+      if (!m?.matrix || !m.channels) continue;
+      const at = new Map(m.channels.map((ch, i) => [ch, i]));
+      NORM_CHANNELS.forEach((a, i) => {
+        const ia = at.get(a);
+        if (ia === undefined || interpolated.has(a)) return;
+        for (const b of NORM_CHANNELS.slice(i + 1)) {
+          const ib = at.get(b);
+          if (ib !== undefined && !interpolated.has(b)) put(`${family}.${band}.${a}.${b}`, m.matrix[ia]?.[ib]);
+        }
+      });
     }
   }
   return out;

@@ -21,8 +21,17 @@
 - [x] 4.2 Detection at upload; `recordings.subject_age_source`
 - [x] 4.3 Selector in the recordings list, set-for-selected, and in the comparison section
 - [x] 4.4 Backfill script for existing recordings (`scripts/backfill-recording-subject.ts`), dry run
-- [ ] 4.5 Apply the backfill to production (needs the owner's go-ahead)
+- [x] 4.5 Apply the backfill to production (applied 2026-12-14 with the owner's go-ahead)
 
-## 5. Later
-- [ ] 5.1 Expose the comparison over MCP
-- [ ] 5.2 Fix the periodic-artifact detector on long recordings (engine)
+## 5. Coherence, map layout and sources
+- [x] 5.1 `coh.*` and `cohlap.*` features (pairs with an interpolated channel left out); model `v2` fitted from the stored cohort results and loaded
+- [x] 5.2 Z-score view in the coherence section, at the comparison section's age
+- [x] 5.3 Z-score maps share the band power maps' layout and options (bands or 1 Hz bins, absolute or relative, EO beside EC)
+- [x] 5.4 Section placed directly after the band power maps
+- [x] 5.5 Sources list: dataset link, files used, counts, licence, citation with DOI link
+- [x] 5.6 Unit tests
+
+## 6. Later
+- [ ] 6.1 Expose the comparison over MCP
+- [ ] 6.2 Fix the periodic-artifact detector on long recordings (engine)
+- [ ] 6.3 Coherence z-scores in the two-analysis comparison view

@@ -21,7 +21,12 @@ export interface NormDataset {
   name: string;
   license: string;
   citation: string;
+  /** where the dataset is published */
   url: string;
+  /** the paper describing the dataset */
+  paper_url?: string;
+  /** which of the dataset's files went into the cohort */
+  files?: string;
   n: Partial<Record<Condition, number>>;
   age_min: number;
   age_max: number;
@@ -53,6 +58,8 @@ const TRANSFORMS: Record<string, Transform> = {
   lzc: 'identity',
   asym: 'identity',
   net: 'identity',
+  coh: 'logit',
+  cohlap: 'logit',
 };
 
 export function transformOf(key: string): Transform {

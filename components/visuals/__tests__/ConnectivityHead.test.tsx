@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { CONNECTIVITY_BAND_NAMES, type Connectivity } from '@/lib/analysis-results';
 import CoherenceSection from '../CoherenceSection';
 import ConnectivityHead from '../ConnectivityHead';
-import { connectivityScale } from '../data';
+import { connectivityScale, signedEdges } from '../data';
+import type { ReferenceComparisonResponse } from '@/lib/reference-comparison';
 
 const channels = ['F3', 'F4'];
 const byBand = (value: number) =>
@@ -64,5 +65,66 @@ describe('connectivityScale', () => {
   it('uses the chosen measure', () => {
     expect(connectivityScale([both], 0.1).vmax).toBeCloseTo(0.25);
     expect(connectivityScale([both], 0.1, 'coherence').vmax).toBeCloseTo(0.75);
+  });
+});
+
+describe('coherence against the reference cohort', () => {
+  const reference: ReferenceComparisonResponse = {
+    available: true,
+    age: 42,
+    recording_age: 42,
+    notes: [],
+    conditions: {
+      ec: {
+        features: {
+          'coh.alpha.F3.F4': [0.81, 2.6, 0.2, 0.45, 0.7],
+          'coh.alpha.F3.C3': [0.1, -2.2, 0.2, 0.4, 0.6],
+          'coh.alpha.C3.C4': [0.4, 0.3, 0.2, 0.38, 0.6],
+          'cohlap.theta.F3.F4': [0.3, 3.4, 0.02, 0.08, 0.2],
+        },
+        coherence_note: 'Coherence here comes from 41 clean epochs.',
+      },
+    },
+  };
+  const render = (props: Partial<Parameters<typeof CoherenceSection>[0]> = {}) =>
+    renderToStaticMarkup(<CoherenceSection connectivity={{ ec: both }} reference={reference} initialValues="z" {...props} />);
+
+  it('keeps pairs beyond the threshold on either side, largest last', () => {
+    const m = { channels: ['F3', 'F4', 'C3'], matrix: [[null, 2.6, -2.2], [2.6, null, 0.3], [-2.2, 0.3, null]] };
+    expect(signedEdges(m, 2).map((e) => [e.a, e.b, e.value])).toEqual([['F3', 'C3', -2.2], ['F3', 'F4', 2.6]]);
+    expect(signedEdges(m, 3)).toEqual([]);
+  });
+
+  it('offers the z-score view only when a reference cohort is installed', () => {
+    expect(renderToStaticMarkup(<CoherenceSection connectivity={{ ec: both }} />)).not.toContain('Z-score vs reference cohort');
+    expect(renderToStaticMarkup(<CoherenceSection connectivity={{ ec: both }} reference={{ ...reference, available: false }} />)).not.toContain('Z-score vs reference cohort');
+    const html = renderToStaticMarkup(<CoherenceSection connectivity={{ ec: both }} reference={reference} />);
+    expect(html).toContain('Z-score vs reference cohort');
+    // coherence itself stays the default
+    expect(html).toContain('F3–F4: 0.700');
+  });
+
+  it('draws the pairs beyond 2 standard deviations with their value and the cohort range', () => {
+    const html = render();
+    expect(html).toContain('F3–F4: z +2.6, coherence 0.81 (cohort median 0.45, 5th to 95th percentile 0.20 to 0.70)');
+    expect(html).toContain('F3–C3: z -2.2');
+    expect(html).not.toContain('C3–C4');
+    expect(html).toContain('alpha band coherence z-scores, Eyes Closed: 2 pairs with a z-score beyond ±2.0');
+    expect(html).toContain('42 years');
+    expect(html).toContain('41 clean epochs');
+    expect(html).toContain('not a diagnosis');
+  });
+
+  it('uses the Laplacian norms for the Laplacian and has none for linked ears', () => {
+    const lap = render({ initialMeasure: 'coherence_laplacian' });
+    expect(lap).toContain('F3–F4: z +3.4');
+    expect(lap).not.toContain('z +2.6');
+    expect(render({ initialMeasure: 'coherence_linked_ears' })).toContain('no linked-ears coherence');
+  });
+
+  it('says why there are no z-scores without an age', () => {
+    const html = render({ reference: { ...reference, age: null, conditions: {}, reason: 'Enter the age of the person recorded to compare with the reference cohort.' } });
+    expect(html).toContain('Enter the age of the person recorded');
+    expect(html).toContain('Reference Cohort Comparison section');
   });
 });

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BAND_NAMES, type AnalysisResults, type BandPower } from '@/lib/analysis-results';
 import { CHANNELS_10_20 } from '@/lib/eeg-labels';
 import { comparabilityIssue, normFeatures } from '../features';
-import { compare, expectedAt, forward, inverse, transformOf, type FeatureFit } from '../model';
+import { buildReferenceComparison } from '../comparison';
+import { compare, expectedAt, forward, inverse, transformOf, type FeatureFit, type NormModel } from '../model';
 
 const bandPower = (channels: readonly string[]): BandPower =>
   Object.fromEntries(
@@ -79,6 +80,30 @@ describe('normFeatures', () => {
     expect(f['lzc.Cz']).toBe(3.1);
   });
 
+  it('reads coherence per pair on the average reference and the Laplacian, skipping interpolated channels', () => {
+    const channels = ['Fp1', 'Fp2', 'F7'];
+    const matrices = (v: number) =>
+      Object.fromEntries(['delta', 'theta', 'alpha', 'beta'].map((b) => [b, { channels, matrix: [[1, v, v / 2], [v, 1, v / 4], [v / 2, v / 4, 1]] }]));
+    const r = {
+      ...results(),
+      connectivity: { eo: null, ec: { coherence: { n_epochs: 80, matrices: matrices(0.8) }, coherence_refs: { laplacian: { n_epochs: 80, matrices: matrices(0.2) } } } },
+    } as unknown as AnalysisResults;
+    const c = normFeatures(r, 'ec');
+    expect(c['coh.alpha.Fp1.Fp2']).toBe(0.8);
+    expect(c['coh.beta.Fp1.F7']).toBe(0.4);
+    expect(c['cohlap.theta.Fp2.F7']).toBe(0.05);
+    // never the pair the other way round, the diagonal, or a channel the matrix lacks
+    expect(c['coh.alpha.Fp2.Fp1']).toBeUndefined();
+    expect(c['coh.alpha.Fp1.Fp1']).toBeUndefined();
+    expect(c['coh.alpha.Fp1.F3']).toBeUndefined();
+    expect(transformOf('coh.alpha.Fp1.Fp2')).toBe('logit');
+    expect(transformOf('cohlap.alpha.Fp1.Fp2')).toBe('logit');
+
+    const interpolated = normFeatures({ ...r, qc_report: { interpolated_channels: ['Fp2'] } } as unknown as AnalysisResults, 'ec');
+    expect(interpolated['coh.alpha.Fp1.Fp2']).toBeUndefined();
+    expect(interpolated['coh.alpha.Fp1.F7']).toBe(0.4);
+  });
+
   it('returns nothing for a condition with no data', () => {
     expect(normFeatures(results(), 'eo')).toEqual({});
   });
@@ -96,5 +121,48 @@ describe('comparabilityIssue', () => {
     expect(
       comparabilityIssue({ ...results(), reference: { recorded: 'LE', recorded_source: 'detected', applied: 'linked_ears' } }, 'ec')
     ).toMatch(/average reference/);
+  });
+});
+
+describe('buildReferenceComparison', () => {
+  const fit: FeatureFit = [0, 0, 0, 1, 1, 0, 100];
+  const model: NormModel = {
+    version: 't',
+    created_at: '',
+    engine: 'e',
+    preprocessing: { high_pass_hz: 1, low_pass_hz: 45, epoch_duration: 2, reference: 'average', channels: [...CHANNELS_10_20] },
+    age_min: 18,
+    age_max: 80,
+    datasets: [],
+    conditions: { ec: { n: 100, features: { 'coh.alpha.Fp1.Fp2': fit, 'iaf.O1': [10, 0, 0, 1, 1, 0, 100] } } },
+  };
+  const withCoherence = (n_epochs: number) =>
+    ({
+      ...results(),
+      connectivity: {
+        eo: null,
+        ec: { coherence: { n_epochs, matrices: { alpha: { channels: ['Fp1', 'Fp2'], matrix: [[1, 0.5], [0.5, 1]] } } } },
+      },
+    }) as unknown as AnalysisResults;
+
+  it('scores coherence pairs and the alpha peak curve at the age asked for', () => {
+    const body = buildReferenceComparison(model, withCoherence(120), 40, 62);
+    expect(body.age).toBe(40);
+    expect(body.recording_age).toBe(62);
+    // logit(0.5) = 0 on a fit centred at 0
+    expect(body.conditions.ec?.features['coh.alpha.Fp1.Fp2']).toEqual([0.5, 0, expect.any(Number), 0.5, expect.any(Number)]);
+    expect(body.conditions.ec?.coherence_note).toBeUndefined();
+    expect(body.iaf_curves?.ec?.channels.O1.p50[0]).toBe(10);
+  });
+
+  it('warns when coherence comes from fewer epochs than the cohort has', () => {
+    expect(buildReferenceComparison(model, withCoherence(41), null, 40).conditions.ec?.coherence_note).toMatch(/41 clean epochs/);
+  });
+
+  it('says why there are no scores', () => {
+    expect(buildReferenceComparison(null, results(), 40, null)).toMatchObject({ available: false, conditions: {} });
+    expect(buildReferenceComparison(model, results(), null, null).reason).toMatch(/Enter the age/);
+    expect(buildReferenceComparison(model, results(), 12, null).reason).toMatch(/ages 18 to 80/);
+    expect(buildReferenceComparison(model, null, 40, null).reason).toMatch(/no results/);
   });
 });

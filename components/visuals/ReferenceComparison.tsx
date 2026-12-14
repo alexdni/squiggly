@@ -2,8 +2,9 @@
 
 // Where this recording sits among the reference cohort: healthy adults from public datasets,
 // analysed with this app's own pipeline on the same 19 channels, compared at the subject's age.
-// Three views: z-score head maps per band, one channel's spectrum against the cohort's 5th-95th
-// percentile band, and the alpha peak on the cohort's age curve. The numbers come from
+// Three views: z-score head maps laid out as the band power maps (per band or per 1 Hz bin, eyes
+// open beside eyes closed), one channel's spectrum against the cohort's 5th-95th percentile band,
+// and the alpha peak on the cohort's age curve. The numbers come from
 // GET /api/analyses/[id]/reference; this component only draws them.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -19,7 +20,8 @@ import {
   Tooltip,
   type ChartOptions,
 } from 'chart.js';
-import { BAND_NAMES, BANDS, type Condition } from '@/lib/analysis-results';
+import type { BandName, Condition } from '@/lib/analysis-results';
+import { CHANNELS_10_20 } from '@/lib/eeg-labels';
 import { HZ_BINS } from '@/lib/psd-bins';
 import {
   SUBJECT_AGE_MAX,
@@ -30,13 +32,14 @@ import {
 import { BAND_LABELS, CONDITION_LABELS, CONDITIONS, orderFrontToBack, type PowerMode } from './data';
 import SubjectInfoEditor, { ageText as ageTextOf, type SubjectValues } from '../SubjectInfoEditor';
 import SegmentedToggle from './SegmentedToggle';
-import Topomap from './Topomap';
-import { coolwarm } from './topo';
+import { BandMapCards, HzMapCards, MapOptions, MasterLegend, type Resolution } from './TopomapGrid';
 
 ChartJS.register(LinearScale, LogarithmicScale, LineElement, PointElement, Tooltip, Legend, Filler);
 
-/** Head maps and tables clip here: beyond 3 SD the exact figure says little. */
+/** Head maps clip here: beyond 3 SD the exact figure says little. */
 const Z_SCALE = { vmin: -3, vmax: 3 };
+const clipZ = (z: number) => Math.max(Z_SCALE.vmin, Math.min(Z_SCALE.vmax, z));
+const Z_LEGEND = { format: (z: number) => (z > 0 ? `+${z}` : String(z)) };
 const RECORDING_COLOR = '#0F766E';
 const COHORT_LINE = '#64748B';
 const COHORT_FILL = 'rgba(100, 116, 139, 0.18)';
@@ -83,9 +86,11 @@ export interface ReferenceComparisonProps {
   canEdit?: boolean;
   /** a comparison already in hand; the section then does not fetch on mount */
   initialData?: ReferenceComparisonResponse;
+  /** told of every comparison loaded, so other sections can show z-scores for the same age */
+  onData?: (data: ReferenceComparisonResponse | null) => void;
 }
 
-export default function ReferenceComparison({ analysisId, recordingId, subject: initialSubject, canEdit = false, initialData }: ReferenceComparisonProps) {
+export default function ReferenceComparison({ analysisId, recordingId, subject: initialSubject, canEdit = false, initialData, onData }: ReferenceComparisonProps) {
   const [subject, setSubject] = useState<SubjectValues>(initialSubject ?? {});
   const [ageText, setAgeText] = useState(ageTextOf(initialSubject?.subject_age));
   const [data, setData] = useState<ReferenceComparisonResponse | null>(initialData ?? null);
@@ -93,6 +98,7 @@ export default function ReferenceComparison({ analysisId, recordingId, subject: 
   const [error, setError] = useState<string | null>(null);
   const [condition, setCondition] = useState<Condition>(initialData && !initialData.conditions.ec && initialData.conditions.eo ? 'eo' : 'ec');
   const [mode, setMode] = useState<PowerMode>('relative');
+  const [resolution, setResolution] = useState<Resolution>('bands');
   const [channel, setChannel] = useState('Pz');
 
   const load = useCallback(
@@ -115,11 +121,10 @@ export default function ReferenceComparison({ analysisId, recordingId, subject: 
   useEffect(() => {
     if (!initialData) void load(null);
   }, [load, initialData]);
-
-  const available = useMemo(() => CONDITIONS.filter((c) => data?.conditions[c]), [data]);
   useEffect(() => {
-    if (available.length && !available.includes(condition)) setCondition(available[0]);
-  }, [available, condition]);
+    onData?.(data);
+  }, [data, onData]);
+
 
   const submitAge = async () => {
     const age = Number(ageText);
@@ -134,18 +139,31 @@ export default function ReferenceComparison({ analysisId, recordingId, subject: 
   const features = useMemo(() => current?.features ?? {}, [current]);
   const prefix = mode === 'absolute' ? 'abs' : 'rel';
 
-  const bandMaps = useMemo(
-    () =>
-      BAND_NAMES.map((band) => {
-        const values: Record<string, number> = {};
-        for (const [key, f] of Object.entries(features)) {
-          const [fam, b, ch] = key.split('.');
-          if (fam === prefix && b === band) values[ch] = Math.max(Z_SCALE.vmin, Math.min(Z_SCALE.vmax, f[1]));
-        }
-        return { band, values };
-      }),
-    [features, prefix]
+  // The maps show every comparable condition side by side, as the band power maps do
+  const mapConditions = useMemo(
+    () => CONDITIONS.filter((c) => data?.conditions[c] && !data.conditions[c]!.issue),
+    [data]
   );
+  const zValues = useCallback(
+    (family: string, part: BandName | number, c: Condition) => {
+      const values: Record<string, number> = {};
+      const of = data?.conditions[c]?.features;
+      if (!of) return values;
+      for (const ch of CHANNELS_10_20) {
+        const f = of[`${family}.${part}.${ch}`];
+        if (f) values[ch] = clipZ(f[1]);
+      }
+      return values;
+    },
+    [data]
+  );
+  const hasBins = useMemo(() => Object.keys(features).some((k) => k.startsWith('psd.')), [features]);
+  const showHz = resolution === 'hz' && hasBins;
+  // The spectrum and tables below the maps show one condition at a time
+  useEffect(() => {
+    if (mapConditions.length && !mapConditions.includes(condition)) setCondition(mapConditions[0]);
+  }, [mapConditions, condition]);
+  const issues = CONDITIONS.flatMap((c) => (data?.conditions[c]?.issue ? [{ c, issue: data.conditions[c]!.issue! }] : []));
 
   const channels = useMemo(
     () => orderFrontToBack([...new Set(Object.keys(features).filter((k) => k.startsWith('psd.')).map((k) => k.split('.')[2]))]),
@@ -305,47 +323,66 @@ export default function ReferenceComparison({ analysisId, recordingId, subject: 
             </button>
           </>
         )}
-        {available.length > 1 && (
-          <SegmentedToggle label="Condition" value={condition} options={available.map((c) => [c, CONDITION_LABELS[c]])} onChange={setCondition} />
-        )}
-        {current && !current.issue && (
-          <SegmentedToggle<PowerMode> label="Power" value={mode} options={[['relative', 'Relative'], ['absolute', 'Absolute']]} onChange={setMode} />
-        )}
       </div>
 
       {error && <p role="alert" className="text-sm text-red-700 mb-3">{error}</p>}
       {loading && <p className="text-sm text-gray-600">Loading comparison...</p>}
       {!loading && data?.reason && <p className="text-sm text-gray-800">{data.reason}</p>}
-      {!loading && current?.issue && <p className="text-sm text-gray-800">{current.issue}</p>}
+      {!loading &&
+        issues.map(({ c, issue }) => (
+          <p key={c} className="text-sm text-gray-800 mb-2">
+            {Object.keys(data?.conditions ?? {}).length > 1 ? `${CONDITION_LABELS[c]}: ` : ''}
+            {issue}
+          </p>
+        ))}
       {!loading && data?.notes.map((n) => <p key={n} className="text-sm text-amber-800 mb-2">{n}</p>)}
 
-      {!loading && current && !current.issue && data?.age !== null && (
+      {!loading && mapConditions.length > 0 && data?.age !== null && (
         <>
-          <h3 className="text-lg font-semibold text-gray-900 mt-2 mb-1">
-            Band power z-scores, {CONDITION_LABELS[condition]}, age {data?.age}
-          </h3>
+          <h3 className="text-lg font-semibold text-gray-900 mt-2 mb-1">Band power z-scores, age {data?.age}</h3>
           <p className="text-xs text-gray-700 mb-3">
-            Blue is below the cohort, red above; the scale runs from -3 to +3.
+            The same maps and options as Band Power Topographic Maps, coloured by z-score instead of power: blue is below
+            the cohort, gray near it, red above.
             {mode === 'absolute' ? ' Absolute power depends on the amplifier and cap as well as the person, so its cohort range is wide.' : ''}
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-6">
-            {bandMaps.map(({ band, values }) => (
-              <Topomap
-                key={band}
-                values={values}
+          <div data-export-ignore>
+            <MapOptions resolution={resolution} onResolutionChange={setResolution} showResolution={hasBins} mode={mode} onModeChange={setMode} />
+          </div>
+          <div className="mb-4">
+            <MasterLegend
+              title={`Color Legend (z-score, ${mode} power)`}
+              note="(every map on the same scale: -3 to +3 standard deviations from the cohort at this age)"
+            />
+          </div>
+          <div className="mb-6">
+            {showHz && (
+              <HzMapCards
+                conditions={mapConditions}
+                valuesOf={(bin, c) => zValues(mode === 'absolute' ? 'psd' : 'psdrel', HZ_BINS[bin], c)}
                 scale={Z_SCALE}
-                colormap={coolwarm}
-                label={BAND_LABELS[band]}
-                sublabel={`${BANDS[band][0]}-${BANDS[band][1]} Hz`}
-                legend={{ format: (v) => zText(v) }}
-                ariaLabel={`${BAND_LABELS[band]} ${mode} power z-score map, ${CONDITION_LABELS[condition]}`}
-                maxSize={130}
+                legend={Z_LEGEND}
+                what={`${mode} power z-score`}
               />
-            ))}
+            )}
+            <BandMapCards
+              conditions={mapConditions}
+              valuesOf={(band, c) => zValues(prefix, band, c)}
+              scaleOf={() => Z_SCALE}
+              legend={Z_LEGEND}
+              what={`${mode} power z-score`}
+              hidden={showHz}
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-3 mb-2">
-            <h3 className="text-lg font-semibold text-gray-900">Spectrum and alpha peak against the cohort</h3>
+            <h3 className="text-lg font-semibold text-gray-900">
+              Spectrum and alpha peak against the cohort, {CONDITION_LABELS[condition]}
+            </h3>
+            {mapConditions.length > 1 && (
+              <span data-export-ignore>
+                <SegmentedToggle label="Condition" value={condition} options={mapConditions.map((c) => [c, CONDITION_LABELS[c]])} onChange={setCondition} />
+              </span>
+            )}
             <label className="text-sm text-gray-800" data-export-ignore>
               <span className="sr-only">Channel</span>
               <select value={channel} onChange={(e) => setChannel(e.target.value)} className="rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-900 bg-white">
@@ -416,23 +453,43 @@ export default function ReferenceComparison({ analysisId, recordingId, subject: 
 
           {model && (
             <details className="mt-4 text-xs text-gray-700">
-              <summary className="cursor-pointer font-medium text-gray-800">About the reference cohort (model {model.version})</summary>
+              <summary className="cursor-pointer font-medium text-gray-800">How the reference cohort was built (model {model.version})</summary>
               <p className="mt-2">
                 Each dataset was reduced to the 19 channels of the 10-20 system and run through the same cleaning, average
                 reference and feature code as an upload. Expected values follow a curve fitted across age; the spread combines
                 differences between people with differences between recording sites. With many values on this page, a few
                 beyond 2 standard deviations are expected by chance.
               </p>
-              <ul className="mt-2 list-disc pl-5 space-y-1">
-                {model.datasets.map((d) => (
-                  <li key={d.id}>
-                    <a href={d.url} target="_blank" rel="noreferrer" className="underline">{d.name}</a>, ages {d.age_min}-{d.age_max}, {d.license}. {d.citation}
-                  </li>
-                ))}
-              </ul>
             </details>
           )}
         </>
+      )}
+
+      {!loading && model && model.datasets.length > 0 && (
+        <div className="mt-6 border-t border-gray-200 pt-4">
+          <h3 className="text-lg font-semibold text-gray-900 mb-1">Sources</h3>
+          <p className="text-xs text-gray-700 mb-2">
+            The cohort is built from these public datasets. Each entry names the files that were analysed, how many of the
+            recordings entered the model, and the publication to cite.
+          </p>
+          <ol className="list-decimal pl-5 space-y-2 text-xs text-gray-800">
+            {model.datasets.map((d) => (
+              <li key={d.id}>
+                <a href={d.url} target="_blank" rel="noreferrer" className="font-medium text-neuro-primary underline">{d.name}</a>
+                {'. '}
+                {[d.n.ec ? `${d.n.ec} eyes-closed` : '', d.n.eo ? `${d.n.eo} eyes-open` : ''].filter(Boolean).join(' and ')} recordings, ages{' '}
+                {d.age_min} to {d.age_max}. Licence: {d.license}.
+                {d.files && <span className="block mt-0.5">Files used: {d.files}</span>}
+                <span className="block mt-0.5">
+                  {d.citation}{' '}
+                  {d.paper_url && (
+                    <a href={d.paper_url} target="_blank" rel="noreferrer" className="text-neuro-primary underline break-all">{d.paper_url}</a>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
     </div>
   );

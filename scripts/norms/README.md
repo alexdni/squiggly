@@ -14,7 +14,7 @@ below; about 105 GB raw, 9 GB of 19-channel EDF).
 | Download | `scripts/norms/fetch.sh $D/tools/<name>.list 8` | `$D/raw/` |
 | 19-channel EDF | `python scripts/norms/convert19.py <dataset> 12` (needs `mne`) | `$D/edf19/<dataset>/`, `<dataset>.manifest.jsonl` |
 | Analyse | `node scripts/norms/build.mjs`, then `node .norms/run-cohort.mjs $D/edf19/<dataset>.manifest.jsonl $D/results/<dataset> <shard>/<of>` | one `.json.gz` per recording and condition |
-| Fit | `node .norms/fit-norms.mjs $D v1` | `$D/model/{model.json, recordings.jsonl, validation.json}` |
+| Fit | `node .norms/fit-norms.mjs $D v2` | `$D/model/{model.json, recordings.jsonl, validation.json}` |
 | Load | `node --env-file=.env.local .norms/load-db.mjs $D --activate` | rows in `reference_norm_models`, `reference_cohort_recordings` |
 
 Datasets: `lemon`, `ds004148`, `ds004504`, `ds005385`. The scripts expect the data directory at
@@ -34,3 +34,8 @@ Things to know:
   `.error.txt` beside the results and is skipped on the next run until that file is removed.
 - A new engine version or new preprocessing defaults need a new model version: analyse again
   into a fresh results directory, fit, load, activate.
+- Adding a feature to `normFeatures` needs no re-analysis when the stored results already hold
+  what it reads: fit again under a new version and load it. `v2` added coherence this way; the
+  `v1` files are kept in `$D/model-v1`.
+- The dataset names, links, files used and citations shown in the app's Sources list are the
+  `DATASETS` table in `fit-norms.ts`; they travel inside the model.

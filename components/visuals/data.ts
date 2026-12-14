@@ -136,6 +136,26 @@ export function connectivityEdges(
   return edges.sort((x, y) => x.value - y.value);
 }
 
+/** As connectivityEdges for signed values (z-scores): |value| ≥ threshold, smallest |value| first. */
+export function signedEdges(
+  conn: { matrix: (number | null)[][]; channels: string[] } | null | undefined,
+  threshold: number
+): Edge[] {
+  if (!conn?.matrix || !conn.channels) return [];
+  const edges: Edge[] = [];
+  const { matrix, channels } = conn;
+  for (let i = 0; i < channels.length; i++) {
+    if (!electrodePosition(channels[i])) continue;
+    for (let j = i + 1; j < channels.length; j++) {
+      const v = matrix[i]?.[j];
+      if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) < threshold) continue;
+      if (!electrodePosition(channels[j])) continue;
+      edges.push({ a: channels[i], b: channels[j], value: v });
+    }
+  }
+  return edges.sort((x, y) => Math.abs(x.value) - Math.abs(y.value));
+}
+
 export type CoherenceMeasure = 'coherence' | 'coherence_linked_ears' | 'coherence_laplacian';
 export type ConnectivityMeasure = 'wpli' | CoherenceMeasure;
 

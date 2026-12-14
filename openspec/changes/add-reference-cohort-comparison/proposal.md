@@ -20,9 +20,14 @@ Squiggly's own pipeline, which makes the comparison like for like.
 - **Database**: `reference_cohort_recordings` (one row per cohort recording and condition, with
   its features) and `reference_norm_models` (the fitted model per version, one active).
   `recordings` gains `subject_age` and `subject_sex`.
-- **Analysis page**: a "Reference Cohort Comparison" section with an age field, z-score head maps
-  per band, a channel's spectrum over the cohort's 5th-95th percentile band, the alpha peak on the
-  cohort's age curve, and tables of ratios and the largest differences.
+- **Analysis page**: a "Reference Cohort Comparison" section directly after the band power maps,
+  with an age field, z-score head maps laid out as the band power maps (per band or per 1 Hz bin,
+  absolute or relative, eyes open beside eyes closed), a channel's spectrum over the cohort's
+  5th-95th percentile band, the alpha peak on the cohort's age curve, tables of ratios and the
+  largest differences, and a list of the source datasets with the files used and their citations.
+- **Coherence**: magnitude-squared coherence per channel pair and band is part of the model
+  (average reference and Laplacian), and the coherence section can show z-scores against the
+  cohort instead of the coherence itself.
 - **API**: `GET /api/analyses/[id]/reference?age=`; `PATCH /api/recordings/[id]` accepts
   `subject_age` and `subject_sex`.
 - **Age and sex of the person recorded**: read from the file at upload (EDF/BDF header birthdate
@@ -30,13 +35,14 @@ Squiggly's own pipeline, which makes the comparison like for like.
   (`recordings.subject_age_source`), and editable per recording, or for several at once, in the
   project's recordings list.
 - Not compared: recordings without exactly the 19 channels, analyses on a reference other than
-  the average, ages outside 18-80, connectivity pairs, sLORETA.
+  the average, ages outside 18-80, wPLI pairs, linked-ears coherence, sLORETA.
 
 ## Impact
 - Affected specs: `reference-comparison` (new)
 - Affected code: `lib/server/norms/*`, `lib/reference-comparison.ts`,
   `app/api/analyses/[id]/reference/route.ts`, `app/api/recordings/[id]/route.ts`,
-  `components/visuals/ReferenceComparison.tsx`, `components/AnalysisDetailsClient.tsx`,
+  `components/visuals/ReferenceComparison.tsx`, `components/visuals/CoherenceSection.tsx`,
+  `components/visuals/TopomapGrid.tsx`, `components/AnalysisDetailsClient.tsx`,
   `lib/subject-info.ts`, `components/SubjectInfoEditor.tsx`, `components/ProjectDetailsClient.tsx`,
   `app/api/recordings/route.ts`, `scripts/backfill-recording-subject.ts`, `scripts/norms/*`,
   `supabase/migrations/add_reference_norms.sql`, `supabase/migrations/add_recording_subject_source.sql`,

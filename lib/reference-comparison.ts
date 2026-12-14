@@ -5,12 +5,26 @@ import type { Condition } from '@/lib/analysis-results';
 /** [value, z, p5, p50, p95]; value and percentiles in the feature's own unit */
 export type ComparedFeature = [number, number, number, number, number];
 
+/**
+ * Feature family of each coherence reference the cohort has: `<family>.<band>.<chA>.<chB>`, chA
+ * before chB in 10-20 order. Linked ears is not among them (no cohort recording is on it).
+ */
+export const COHERENCE_FAMILIES = { average: 'coh', laplacian: 'cohlap' } as const;
+
+/** Cohort recordings have at least this many clean epochs in all but a handful of cases. */
+export const COHERENCE_TYPICAL_MIN_EPOCHS = 60;
+
 export interface ReferenceDataset {
   id: string;
   name: string;
   license: string;
   citation: string;
+  /** where the dataset is published */
   url: string;
+  /** the paper describing the dataset */
+  paper_url?: string;
+  /** which of the dataset's files went into the cohort */
+  files?: string;
   n: Partial<Record<Condition, number>>;
   age_min: number;
   age_max: number;
@@ -34,7 +48,17 @@ export interface ReferenceComparisonResponse {
   reason?: string;
   /** things that make the comparison less exact (different filter settings, for example) */
   notes: string[];
-  conditions: Partial<Record<Condition, { issue?: string; features: Record<string, ComparedFeature> }>>;
+  conditions: Partial<
+    Record<
+      Condition,
+      {
+        issue?: string;
+        features: Record<string, ComparedFeature>;
+        /** why this condition's coherence z-scores should be read with care */
+        coherence_note?: string;
+      }
+    >
+  >;
   /** the cohort's alpha peak frequency across the modelled ages, per condition and channel (Hz) */
   iaf_curves?: Partial<Record<Condition, { ages: number[]; channels: Record<string, { p5: number[]; p50: number[]; p95: number[] }> }>>;
 }

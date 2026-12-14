@@ -68,9 +68,39 @@ On upload the system SHALL read the age and sex from the file when it states the
 - **THEN** the recording has no age and no sex
 
 ### Requirement: Comparison Views
-The analysis page SHALL show, for the selected condition: z-score scalp maps for each frequency band in relative or absolute power on a fixed scale of -3 to +3; one channel's power spectrum drawn over the cohort's median and 5th to 95th percentile band at the subject's age; that channel's alpha peak frequency on the cohort's curve across age; and a table of band ratios, asymmetry and alpha peak with the recording's value, the cohort median, the 5th to 95th percentile range and the z-score. The section SHALL name the datasets with their licences and citations, state how many recordings the cohort has, and state that the comparison is not a diagnosis.
+The analysis page SHALL show the comparison directly after the band power topographic maps. Its z-score scalp maps SHALL use the same layout, colour bands and options as the band power maps: one card per frequency band, or per 1 Hz bin from 1 to 45 Hz, with eyes open beside eyes closed, in absolute or relative power; every z-score map SHALL be on one fixed scale of -3 to +3. Below the maps, for a selected condition, it SHALL show one channel's power spectrum drawn over the cohort's median and 5th to 95th percentile band at the subject's age; that channel's alpha peak frequency on the cohort's curve across age; and a table of band ratios, asymmetry and alpha peak with the recording's value, the cohort median, the 5th to 95th percentile range and the z-score. The section SHALL state how many recordings the cohort has and that the comparison is not a diagnosis.
 
 #### Scenario: Spectrum against the cohort
 - **GIVEN** a comparable analysis with an age
 - **WHEN** the analyst selects channel O1
 - **THEN** the chart shows O1's spectrum, the cohort median and a shaded 5th to 95th percentile band for that age
+
+#### Scenario: Same options as the band power maps
+- **GIVEN** a comparable analysis with eyes-open and eyes-closed data and an age
+- **WHEN** the analyst chooses 1 Hz bins and absolute power above the z-score maps
+- **THEN** one card per 1 Hz bin shows the eyes-open and eyes-closed z-score maps of absolute power side by side, each on the scale -3 to +3
+
+### Requirement: Cohort Sources
+The comparison section SHALL list, without the reader having to expand anything, every dataset the cohort is built from: its name linked to where the dataset is published, which of its files were analysed, how many of its recordings entered the model per condition and their age range, its licence, and the publication to cite with a link to it. The list SHALL be shown whenever a model is installed, including before an age is known.
+
+#### Scenario: Citing a dataset
+- **GIVEN** a model built from four datasets
+- **WHEN** the analysis page is opened
+- **THEN** the section lists the four datasets, each with a link to the dataset, the files used, its recording counts, its licence and its citation with a link to the paper
+
+### Requirement: Coherence Comparison
+The reference model SHALL include magnitude-squared coherence for every pair of the 19 channels in each connectivity band, on the average reference and on the Laplacian, leaving out pairs with an interpolated channel on both sides of the comparison. The coherence section of the analysis page SHALL offer, when a model is installed, a choice between the coherence itself and its z-score against the cohort at the subject's age. The z-score view SHALL draw the pairs whose z-score lies beyond a threshold the analyst can change (2 by default), coloured by whether they are above or below the cohort, with each pair's coherence, cohort median and 5th to 95th percentile range available. It SHALL use the age of the comparison section, SHALL say that there is no cohort for linked-ears coherence, and SHALL note when a condition has fewer clean epochs than the cohort's recordings, since coherence from fewer epochs reads higher.
+
+#### Scenario: Pairs beyond two standard deviations
+- **GIVEN** a comparable analysis with an age, in which the alpha coherence of F3-F4 has a z-score of +2.6 and that of C3-C4 a z-score of +0.3
+- **WHEN** the analyst chooses the z-score view on the average reference
+- **THEN** the alpha head graph draws F3-F4 in red and does not draw C3-C4
+
+#### Scenario: Linked ears
+- **WHEN** the analyst chooses the z-score view and the linked-ears reference
+- **THEN** the section explains that the cohort has no linked-ears coherence and shows no scores
+
+#### Scenario: No age
+- **GIVEN** a recording with no age stored
+- **WHEN** the analyst chooses the z-score view
+- **THEN** the section asks for the age and points to the comparison section

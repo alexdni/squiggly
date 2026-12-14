@@ -40,6 +40,7 @@ import SpectrogramGrid from './visuals/Spectrogram';
 import RejectionTimeline from './visuals/RejectionTimeline';
 import PsdSection from './visuals/PsdSection';
 import ReferenceComparison from './visuals/ReferenceComparison';
+import type { ReferenceComparisonResponse } from '@/lib/reference-comparison';
 import PeriodicArtifactsCard from './visuals/PeriodicArtifacts';
 import ConditionLabelEditor from './ConditionLabelEditor';
 import { labelSummary, labelsOf, resultsMatchLabels } from '@/lib/eeg-condition';
@@ -150,6 +151,8 @@ export default function AnalysisDetailsClient({
   const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [showConnectAi, setShowConnectAi] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  // the reference-cohort comparison loaded by its section, shared with the coherence section's z-scores
+  const [referenceData, setReferenceData] = useState<ReferenceComparisonResponse | null>(null);
   const [reanalyzeError, setReanalyzeError] = useState<string | null>(null);
   const [settings, setSettings] = useState<ArtifactSettings>(() =>
     settingsFromConfig(initialAnalysis.config?.preprocessing)
@@ -1436,6 +1439,18 @@ export default function AnalysisDetailsClient({
               </div>
             )}
 
+            {/* Comparison with the reference cohort; renders nothing when no model is installed.
+                Placed right after the band power maps, whose layout its z-score maps share. */}
+            {results?.band_power && (results.band_power.eo || results.band_power.ec) && (
+              <ReferenceComparison
+                analysisId={analysis.id}
+                recordingId={analysis.recording.id}
+                subject={analysis.recording}
+                canEdit={canEdit}
+                onData={setReferenceData}
+              />
+            )}
+
             {/* Power spectral density per channel on the head */}
             {(results?.psd?.eo || results?.psd?.ec) && (
               <div className="bg-white rounded-lg shadow-md p-6 mb-6" data-report-section="Power Spectral Density" data-visual>
@@ -1453,16 +1468,6 @@ export default function AnalysisDetailsClient({
                   fileStem={analysis.recording.filename.replace(/\.[^.]+$/, '')}
                 />
               </div>
-            )}
-
-            {/* Comparison with the reference cohort; renders nothing when no model is installed */}
-            {results?.band_power && (results.band_power.eo || results.band_power.ec) && (
-              <ReferenceComparison
-                analysisId={analysis.id}
-                recordingId={analysis.recording.id}
-                subject={analysis.recording}
-                canEdit={canEdit}
-              />
             )}
 
             {/* Complexity & Connectivity Analysis */}
@@ -1512,7 +1517,7 @@ export default function AnalysisDetailsClient({
                 <p className="text-sm text-gray-800 mb-4">
                   Magnitude-squared coherence, the classical clinical measure: |Σ X·Y*|² / (Σ|X|²·Σ|Y|²) per frequency over the kept epochs, averaged across each band. Unlike wPLI it includes zero-lag coupling, so it also reflects volume conduction and depends on the reference. Nearby electrodes tend to read higher, and interpolated channels read artificially high.
                 </p>
-                <CoherenceSection connectivity={results.connectivity} />
+                <CoherenceSection connectivity={results.connectivity} reference={referenceData} />
               </div>
             )}
 

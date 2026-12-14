@@ -17,6 +17,8 @@ import {
   coherenceOf,
   connectivityScale,
   measureMatrix,
+  signedEdges,
+  type Edge,
   type CoherenceMeasure,
   type ConnectivityMeasure,
 } from './data';
@@ -45,21 +47,33 @@ const R = 90; // head radius in SVG units
 const C = VIEW / 2;
 const toSvg = (p: { x: number; y: number }) => ({ x: C + p.x * R, y: C + 4 - p.y * R });
 
-/** One head graph: electrodes as nodes, values ≥ threshold as coloured, weighted edges. */
+/**
+ * One head graph: electrodes as nodes, values ≥ threshold as coloured, weighted edges. With
+ * `signed` the values are z-scores: pairs with |z| ≥ threshold are drawn, coloured by sign on a
+ * scale symmetric about zero and weighted by |z|.
+ */
 export function ConnectivityGraph({
   matrix,
   threshold,
   scale,
   label,
   measure = 'wpli',
+  signed = false,
+  edgeTitle,
 }: {
-  matrix: { matrix: number[][]; channels: string[] } | null | undefined;
+  matrix: { matrix: (number | null)[][]; channels: string[] } | null | undefined;
   threshold: number;
   scale: Scale;
   label: string;
   measure?: ConnectivityMeasure;
+  signed?: boolean;
+  /** hover text of one edge; defaults to the pair and its value */
+  edgeTitle?: (edge: Edge) => string;
 }) {
-  const edges = useMemo(() => connectivityEdges(matrix, threshold), [matrix, threshold]);
+  const edges = useMemo(
+    () => (signed ? signedEdges(matrix, threshold) : connectivityEdges(matrix as { matrix: number[][]; channels: string[] } | null | undefined, threshold)),
+    [matrix, threshold, signed]
+  );
   const nodes = (matrix?.channels ?? [])
     .map((ch) => ({ ch, pos: electrodePosition(ch) }))
     .filter((n): n is { ch: string; pos: { x: number; y: number } } => n.pos !== null);
@@ -67,7 +81,11 @@ export function ConnectivityGraph({
 
   return (
     <svg viewBox={`0 0 ${VIEW} ${VIEW}`} className="w-full h-auto max-w-[240px] mx-auto block" role="img" aria-labelledby={titleId}>
-      <title id={titleId}>{`${label}: ${edges.length} connections with ${measureLabel(measure)} ≥ ${threshold.toFixed(2)}`}</title>
+      <title id={titleId}>
+        {signed
+          ? `${label}: ${edges.length} pairs with a z-score beyond ±${threshold.toFixed(1)}`
+          : `${label}: ${edges.length} connections with ${measureLabel(measure)} ≥ ${threshold.toFixed(2)}`}
+      </title>
       <circle cx={C} cy={C + 4} r={R} fill="#f9fafb" stroke="#1f2937" strokeWidth={1.5} />
       <path d={`M ${C - 9} ${C + 4 - R + 1} L ${C} ${C + 4 - R - 11} L ${C + 9} ${C + 4 - R + 1}`} fill="none" stroke="#1f2937" strokeWidth={1.5} strokeLinejoin="round" />
       <ellipse cx={C - R - 4} cy={C + 4} rx={4.5} ry={15} fill="none" stroke="#1f2937" strokeWidth={1.5} />
@@ -77,6 +95,7 @@ export function ConnectivityGraph({
           const a = toSvg(electrodePosition(e.a)!);
           const b = toSvg(electrodePosition(e.b)!);
           const t = normalize(e.value, scale);
+          const weight = signed ? Math.min(1, Math.abs(e.value) / scale.vmax) : t;
           return (
             <line
               key={`${e.a}-${e.b}`}
@@ -85,10 +104,10 @@ export function ConnectivityGraph({
               x2={b.x}
               y2={b.y}
               stroke={rgbCss(coolwarm(t))}
-              strokeWidth={0.6 + 3.4 * t}
+              strokeWidth={0.6 + 3.4 * weight}
               strokeOpacity={0.75}
             >
-              <title>{`${e.a}–${e.b}: ${e.value.toFixed(3)}`}</title>
+              <title>{edgeTitle ? edgeTitle(e) : `${e.a}–${e.b}: ${e.value.toFixed(3)}`}</title>
             </line>
           );
         })}
@@ -112,28 +131,37 @@ export function ThresholdSlider({
   value,
   onChange,
   measure = 'wpli',
+  label,
+  max = 0.9,
+  step = 0.01,
+  digits = 2,
 }: {
   value: number;
   onChange: (v: number) => void;
   measure?: ConnectivityMeasure;
+  /** instead of "<measure> threshold" */
+  label?: string;
+  max?: number;
+  step?: number;
+  digits?: number;
 }) {
   const id = useId();
   return (
     <div className="flex flex-wrap items-center gap-3">
       <label htmlFor={id} className="text-sm font-medium text-gray-900">
-        {measureLabel(measure)} threshold
+        {label ?? `${measureLabel(measure)} threshold`}
       </label>
       <input
         id={id}
         type="range"
         min={0}
-        max={0.9}
-        step={0.01}
+        max={max}
+        step={step}
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
         className="w-40 accent-neuro-primary"
       />
-      <span className="text-sm font-mono text-gray-900 w-10">{value.toFixed(2)}</span>
+      <span className="text-sm font-mono text-gray-900 w-10">{value.toFixed(digits)}</span>
     </div>
   );
 }
