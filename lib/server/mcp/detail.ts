@@ -29,6 +29,7 @@ export const DETAIL_SECTIONS = [
   'network',
   'alpha_peak',
   'complexity',
+  'microstates',
   'psd',
   'psd_map',
   'spectrogram',
@@ -81,6 +82,8 @@ export function buildDetail(input: AnalysisInput, section: DetailSection, filter
       return alphaPeak(results, filter);
     case 'complexity':
       return complexity(results, filter);
+    case 'microstates':
+      return microstates(results, filter);
     case 'psd':
       return psd(results, filter);
     case 'psd_map':
@@ -315,6 +318,45 @@ function complexity(results: AnalysisResults, f: DetailFilter) {
   }
   const values = Object.values(channels).map((c) => c.normalized);
   return { condition, measure: 'Lempel-Ziv complexity', mean_normalized: values.length ? sig3(mean(values)!) : null, channels };
+}
+
+/**
+ * Microstates: per class, how long it holds, how often it appears and its share of the time.
+ * Both conditions unless one is asked for.
+ */
+function microstates(results: AnalysisResults, f: DetailFilter) {
+  const ms = results.microstates;
+  const has = (c: Condition) => !!ms?.[c];
+  if (f.condition) pickCondition(has, f.condition, 'microstates');
+  const wanted = (f.condition ? [f.condition] : (['eo', 'ec'] as const)).filter(has);
+  if (wanted.length === 0) {
+    throw new McpUserError('This analysis has no microstates: it was run before they were added. Re-analyzing the recording computes them.');
+  }
+  const conditions: Record<string, unknown> = {};
+  for (const c of wanted) {
+    const m = ms![c]!;
+    if (!('classes' in m)) {
+      conditions[c] = { unavailable: m.unavailable };
+      continue;
+    }
+    conditions[c] = {
+      seconds_analysed: Math.round(m.seconds),
+      variance_explained: sig3(m.gev_total),
+      classes: Object.fromEntries(
+        Object.entries(m.classes).map(([name, v]) => [
+          name,
+          { duration_ms: sig3(v.duration_ms), occurrence_per_s: sig3(v.occurrence_hz), coverage: sig3(v.coverage), variance_explained: sig3(v.gev) },
+        ])
+      ),
+    };
+  }
+  return {
+    measure: 'EEG microstates',
+    method:
+      'Fixed template maps A-D (derived from the healthy reference cohort, 19 channels) fitted to field-strength peaks of the 2-20 Hz, average-referenced, cleaned signal; polarity ignored.',
+    units: { duration_ms: 'ms', occurrence_per_s: 'per second', coverage: 'share of analysed time, 0-1', variance_explained: '0-1' },
+    conditions,
+  };
 }
 
 /**

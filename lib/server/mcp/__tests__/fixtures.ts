@@ -391,6 +391,10 @@ export function makeResults(opts: ResultsOptions = {}): AnalysisResults {
       results.hrv.series.nn_ms = { t: Array.from({ length: n }, (_, k) => k), v: Array.from({ length: n }, (_, k) => 800 + (k % 50)) };
     }
   }
+  const msClass = { duration_ms: 71.234, occurrence_hz: 3.2111, coverage: 0.25, gev: 0.17 };
+  results.microstates = Object.fromEntries(
+    conditions.map((c) => [c, { templates: 'cohort-test', seconds: 171.6, gev_total: 0.6812, peaks_per_sec: 20, mean_fit: 0.8, classes: { A: msClass, B: msClass, C: msClass, D: msClass } }])
+  );
   if (opts.sloreta) results.sloreta = makeSloreta(conditions, opts.sloretaRegion);
   if (opts.events) {
     results.events = opts.events;

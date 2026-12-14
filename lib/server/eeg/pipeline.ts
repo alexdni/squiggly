@@ -26,6 +26,7 @@ import type {
   QcReportSummary,
   RejectedEpoch,
   HrvResults,
+  MicrostateSummary,
   RejectionTimeline,
   SpectrogramData,
   TimeSpan,
@@ -56,6 +57,8 @@ import type { WaveformInput } from './features/waveform';
 import { detectVariants, VARIANT_DETECTORS, variantEventResults } from './features/variants';
 import { computePsd, computeSpectrograms, extractFeatures, type EpochSet } from './features';
 import { computeCoherence } from './features/coherence';
+import { fitMicrostates, microstateSignal, MICROSTATE_MIN_SECONDS } from './features/microstates';
+import { MICROSTATE_TEMPLATES, MICROSTATE_TEMPLATE_ID } from '@/lib/microstate-templates';
 import { laplacianEpochs } from './features/reference';
 import {
   computeSourceMaps,
@@ -710,6 +713,22 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
   const variantEvents = variantEventResults(variants, dismissed);
   const ownEvents = [...muEvents, ...slowingEvents, ...variantEvents];
 
+  // Microstates on the average reference, whatever reference the metrics use: the templates are
+  // average-referenced maps. `wave.keep` is the cleaning keep mask minus the marked artifacts.
+  progress('microstates');
+  const microstates: Partial<Record<Condition, MicrostateSummary>> = {};
+  for (const c of conditions) {
+    const signal = microstateSignal(labels, data, cleaned.sampleRate, wave.keep, input.segments[c]!);
+    if (!signal) {
+      microstates[c] = { unavailable: 'Microstates need all 19 channels of the 10-20 system.' };
+      continue;
+    }
+    const fit = fitMicrostates(signal, MICROSTATE_TEMPLATES, MICROSTATE_MIN_SECONDS);
+    microstates[c] = fit
+      ? { ...fit, templates: MICROSTATE_TEMPLATE_ID }
+      : { unavailable: `Microstates need at least ${MICROSTATE_MIN_SECONDS} seconds of clean data in this condition.` };
+  }
+
   // Every channel's spectrogram goes to a file the viewer reads a channel at a time; the results
   // keep the first channel inline for the default view.
   progress('spectrograms');
@@ -923,6 +942,7 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
     ...(Object.keys(slowing.summary).length ? { paroxysmal_slowing: slowing.summary } : {}),
     periodic_artifacts: { removed: periodicRemoved, artifacts: periodicArtifacts },
     ...(Object.keys(variants.summary).length ? { variant_screens: variants.summary } : {}),
+    microstates,
     visuals: {},
     processing_metadata: {
       engine: input.engine,

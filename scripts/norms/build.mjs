@@ -12,7 +12,7 @@ const skipPeriodicDetection = {
   },
 };
 
-for (const name of ['run-cohort', 'fit-norms', 'load-db']) {
+for (const name of ['run-cohort', 'run-microstates', 'fit-norms', 'load-db']) {
   await build({
     entryPoints: [path.join(root, `scripts/norms/${name}.ts`)],
     outfile: path.join(root, `.norms/${name}.mjs`),

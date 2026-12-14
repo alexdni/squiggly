@@ -455,6 +455,34 @@ export interface ReferenceInfo {
   applied: 'average' | 'linked_ears' | 'as_recorded';
 }
 
+/** One microstate class within one condition. */
+export interface MicrostateClassStats {
+  /** mean time the class holds before another takes over, ms */
+  duration_ms: number;
+  /** times per second the class appears */
+  occurrence_hz: number;
+  /** share of the analysed time, 0-1 */
+  coverage: number;
+  /** share of the recording's variance this class's map accounts for, 0-1 */
+  gev: number;
+}
+
+export interface MicrostateFit {
+  /** keyed by class name (A, B, C, D) */
+  classes: Record<string, MicrostateClassStats>;
+  /** variance explained by all classes together, 0-1 */
+  gev_total: number;
+  /** seconds of data analysed */
+  seconds: number;
+  /** field-strength (GFP) peaks per second */
+  peaks_per_sec: number;
+  /** mean absolute spatial correlation between each peak map and its template */
+  mean_fit: number;
+}
+
+/** Microstates of one condition, or why there are none. */
+export type MicrostateSummary = (MicrostateFit & { /** id of the template set fitted */ templates: string }) | { unavailable: string };
+
 export interface AnalysisResults {
   qc_report: QcReportSummary;
   /** absent on analyses run before the reference was recorded: those are average-referenced */
@@ -496,6 +524,8 @@ export interface AnalysisResults {
   periodic_artifacts?: PeriodicArtifacts;
   /** Paroxysmal slowing summary; absent on analyses run before the slowing detector */
   paroxysmal_slowing?: SlowingSummary;
+  /** EEG microstates per condition; absent on analyses run before they were added */
+  microstates?: Partial<Record<Condition, MicrostateSummary>>;
   /** Legacy PNG URLs from the Python worker. New analyses leave this empty. */
   visuals?: Record<string, string>;
   processing_metadata: ProcessingMetadata;

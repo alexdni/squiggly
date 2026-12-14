@@ -14,7 +14,9 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
-import type { AnalysisResults, Condition } from '@/lib/analysis-results';
+import type { AnalysisResults, Condition, MicrostateFit } from '@/lib/analysis-results';
+import { MICROSTATE_TEMPLATE_ID } from '@/lib/microstate-templates';
+import { MICROSTATE_MIN_SECONDS } from '@/lib/server/eeg/features/microstates';
 import { normFeatures, NORM_CHANNELS } from '@/lib/server/norms/features';
 import { AGE_CENTER, AGE_SCALE, expectedAt, forward, type FeatureFit, type NormDataset, type NormModel } from '@/lib/server/norms/model';
 import { DEFAULT_PREPROCESSING_CONFIG } from '@/lib/constants';
@@ -94,6 +96,15 @@ for (const ds of Object.keys(DATASETS)) {
       if (!existsSync(file)) continue;
       const results = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')) as AnalysisResults;
       engine = results.processing_metadata?.engine ?? engine;
+      // Microstates were added after the cohort was analysed; run-microstates.ts writes them beside
+      // the results from the same cleaning, and they are read here as part of the results.
+      const msFile = path.join(dataDir, 'microstates', 'fit', ds, `${row.id}.${cond}.json`);
+      if (!results.microstates?.[cond] && existsSync(msFile)) {
+        const ms = JSON.parse(readFileSync(msFile, 'utf8')) as MicrostateFit | { skipped: string };
+        if ('classes' in ms && ms.seconds >= MICROSTATE_MIN_SECONDS) {
+          results.microstates = { ...results.microstates, [cond]: { ...ms, templates: MICROSTATE_TEMPLATE_ID } };
+        }
+      }
       const qc = results.qc_report;
       const epochs = cond === 'eo' ? qc.final_epochs_eo : qc.final_epochs_ec;
       // 'ses-session1-eo' → 'session1'; the condition suffix only told the two files apart

@@ -6,7 +6,8 @@
 // the 1 Hz bin starting at <hz>), psdrel.<hz>.<ch> (that bin's share of the channel's total),
 // iaf.<ch> (Hz), lzc.<ch>, tbr.<region>, atr.<region>, asym.<pair>, net.<band>.<metric>,
 // coh.<band>.<chA>.<chB> and cohlap.<band>.<chA>.<chB> (magnitude-squared coherence on the average
-// reference and on the Laplacian; chA before chB in NORM_CHANNELS order).
+// reference and on the Laplacian; chA before chB in NORM_CHANNELS order), msdur.<class> (ms),
+// msocc.<class> (per second) and mscov.<class> (share of time) for each microstate class.
 
 import { BAND_NAMES, CONNECTIVITY_BAND_NAMES, type AnalysisResults, type Condition } from '@/lib/analysis-results';
 import { CHANNELS_10_20 } from '@/lib/eeg-labels';
@@ -18,7 +19,7 @@ export const NORM_CHANNELS: readonly string[] = CHANNELS_10_20;
 
 const NETWORK_METRICS = ['global_efficiency', 'mean_clustering_coefficient', 'interhemispheric_connectivity'] as const;
 
-type Results = Pick<AnalysisResults, 'band_power' | 'alpha_peak' | 'lzc' | 'connectivity' | 'psd'> & {
+type Results = Pick<AnalysisResults, 'band_power' | 'alpha_peak' | 'lzc' | 'connectivity' | 'psd' | 'microstates'> & {
   qc_report?: Pick<AnalysisResults['qc_report'], 'interpolated_channels'> | null;
 };
 
@@ -96,6 +97,15 @@ export function normFeatures(results: Results, cond: Condition): Record<string, 
           if (ib !== undefined && !interpolated.has(b)) put(`${family}.${band}.${a}.${b}`, m.matrix[ia]?.[ib]);
         }
       });
+    }
+  }
+
+  const ms = results.microstates?.[cond];
+  if (ms && 'classes' in ms) {
+    for (const [name, c] of Object.entries(ms.classes)) {
+      put(`msdur.${name}`, c.duration_ms);
+      put(`msocc.${name}`, c.occurrence_hz);
+      put(`mscov.${name}`, c.coverage);
     }
   }
   return out;

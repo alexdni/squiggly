@@ -266,6 +266,24 @@ describe('buildDetail: sections added for full metric coverage', () => {
     expect(lzc.channels.Fp1).toEqual({ lzc: 30, normalized: 0.7 });
   });
 
+  it('microstates gives each class per condition, or says why there are none', () => {
+    const withMs = input();
+    const ms = (withMs.results as any).microstates;
+    const first = Object.keys(ms)[0];
+    const both = buildDetail(withMs, 'microstates', {}) as any;
+    expect(both.conditions[first].seconds_analysed).toBe(172);
+    expect(both.conditions[first].variance_explained).toBe(0.681);
+    expect(both.conditions[first].classes.C).toEqual({ duration_ms: 71.2, occurrence_per_s: 3.21, coverage: 0.25, variance_explained: 0.17 });
+    expect(Object.keys((buildDetail(withMs, 'microstates', { condition: first as 'eo' | 'ec' }) as any).conditions)).toEqual([first]);
+    expect(JSON.stringify(both)).not.toContain('templates');
+
+    ms[first] = { unavailable: 'Microstates need at least 60 seconds of clean data in this condition.' };
+    expect((buildDetail(withMs, 'microstates', {}) as any).conditions[first]).toEqual({ unavailable: 'Microstates need at least 60 seconds of clean data in this condition.' });
+
+    delete (withMs.results as any).microstates;
+    expect(() => buildDetail(withMs, 'microstates', {})).toThrow(/Re-analyzing/);
+  });
+
   it('psd_map gives every channel in the same 1 Hz bins as psd', () => {
     const map = buildDetail(input(), 'psd_map', { condition: 'eo' }) as any;
     expect(map.hz_lo).toHaveLength(45);

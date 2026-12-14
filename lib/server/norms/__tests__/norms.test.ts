@@ -104,6 +104,24 @@ describe('normFeatures', () => {
     expect(interpolated['coh.alpha.Fp1.F7']).toBe(0.4);
   });
 
+  it('reads microstate duration, occurrence and coverage per class', () => {
+    const r = {
+      ...results(),
+      microstates: {
+        eo: { unavailable: 'too short' },
+        ec: { templates: 't', seconds: 170, gev_total: 0.7, peaks_per_sec: 20, mean_fit: 0.8, classes: { A: { duration_ms: 70, occurrence_hz: 3.2, coverage: 0.22, gev: 0.15 } } },
+      },
+    } as unknown as AnalysisResults;
+    const c = normFeatures(r, 'ec');
+    expect(c['msdur.A']).toBe(70);
+    expect(c['msocc.A']).toBe(3.2);
+    expect(c['mscov.A']).toBe(0.22);
+    expect(Object.keys(normFeatures(r, 'eo')).some((k) => k.startsWith('ms'))).toBe(false);
+    expect(transformOf('msdur.A')).toBe('log10');
+    expect(transformOf('msocc.A')).toBe('log10');
+    expect(transformOf('mscov.A')).toBe('logit');
+  });
+
   it('returns nothing for a condition with no data', () => {
     expect(normFeatures(results(), 'eo')).toEqual({});
   });

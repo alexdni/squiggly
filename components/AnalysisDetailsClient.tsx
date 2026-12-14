@@ -35,6 +35,7 @@ import TopomapGrid from './visuals/TopomapGrid';
 import LzcTopomaps from './visuals/LzcTopomaps';
 import AlphaPeakTopomaps from './visuals/AlphaPeakTopomaps';
 import CoherenceSection from './visuals/CoherenceSection';
+import MicrostatesSection from './visuals/MicrostatesSection';
 import ConnectivityHead from './visuals/ConnectivityHead';
 import SpectrogramGrid from './visuals/Spectrogram';
 import RejectionTimeline from './visuals/RejectionTimeline';
@@ -1518,6 +1519,21 @@ export default function AnalysisDetailsClient({
                   Magnitude-squared coherence, the classical clinical measure: |Σ X·Y*|² / (Σ|X|²·Σ|Y|²) per frequency over the kept epochs, averaged across each band. Unlike wPLI it includes zero-lag coupling, so it also reflects volume conduction and depends on the reference. Nearby electrodes tend to read higher, and interpolated channels read artificially high.
                 </p>
                 <CoherenceSection connectivity={results.connectivity} reference={referenceData} />
+              </div>
+            )}
+
+            {/* Microstates */}
+            {(results?.microstates?.eo || results?.microstates?.ec) && (
+              <div className="bg-white rounded-lg shadow-md p-6 mb-6" data-report-section="Microstates" data-visual>
+                <h2 className="text-2xl font-bold text-neuro-dark mb-4">
+                  Microstates
+                </h2>
+                <p className="text-sm text-gray-800 mb-4">
+                  The scalp map of resting EEG holds one of a few shapes for a fraction of a second, then switches to another. Each
+                  moment of the cleaned recording (2-20 Hz, average reference) is matched to the closest of four standard maps, A
+                  to D. The table gives how long each map holds, how often it appears and how much of the time it covers.
+                </p>
+                <MicrostatesSection microstates={results.microstates} reference={referenceData} />
               </div>
             )}
 

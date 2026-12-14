@@ -60,6 +60,9 @@ const TRANSFORMS: Record<string, Transform> = {
   net: 'identity',
   coh: 'logit',
   cohlap: 'logit',
+  msdur: 'log10',
+  msocc: 'log10',
+  mscov: 'logit',
 };
 
 export function transformOf(key: string): Transform {

@@ -14,7 +14,8 @@ below; about 105 GB raw, 9 GB of 19-channel EDF).
 | Download | `scripts/norms/fetch.sh $D/tools/<name>.list 8` | `$D/raw/` |
 | 19-channel EDF | `python scripts/norms/convert19.py <dataset> 12` (needs `mne`) | `$D/edf19/<dataset>/`, `<dataset>.manifest.jsonl` |
 | Analyse | `node scripts/norms/build.mjs`, then `node .norms/run-cohort.mjs $D/edf19/<dataset>.manifest.jsonl $D/results/<dataset> <shard>/<of>` | one `.json.gz` per recording and condition |
-| Fit | `node .norms/fit-norms.mjs $D v2` | `$D/model/{model.json, recordings.jsonl, validation.json}` |
+| Microstates | `node .norms/run-microstates.mjs fit $D/edf19/<dataset>.manifest.jsonl $D/microstates/fit/<dataset> <shard>/<of>` | one `.json` per recording and condition |
+| Fit | `node .norms/fit-norms.mjs $D v3` | `$D/model/{model.json, recordings.jsonl, validation.json}` |
 | Load | `node --env-file=.env.local .norms/load-db.mjs $D --activate` | rows in `reference_norm_models`, `reference_cohort_recordings` |
 
 Datasets: `lemon`, `ds004148`, `ds004504`, `ds005385`. The scripts expect the data directory at
@@ -39,3 +40,17 @@ Things to know:
   `v1` files are kept in `$D/model-v1`.
 - The dataset names, links, files used and citations shown in the app's Sources list are the
   `DATASETS` table in `fit-norms.ts`; they travel inside the model.
+- Microstates were added after the cohort was analysed. The stored results hold no signal, so
+  `run-microstates.ts` cleans each recording again (same engine and defaults, and the cleaning is
+  deterministic) and runs only the microstate step; `fit-norms.ts` reads its output from
+  `$D/microstates/fit/` as if it were part of the stored results. A full re-analysis with the
+  current app would write the same values into the results themselves.
+- The microstate templates (`lib/microstate-templates.ts`) were derived from the cohort:
+  `run-microstates.mjs peaks ... $D/microstates/peaks/<dataset>` writes the map at every
+  field-strength peak, and `python scripts/norms/microstate_check.py $D [published.json] 4`
+  clusters them, writes `$D/microstates/{templates.json, check.json, templates-k4.ts.txt}` and
+  reports the reliability figures quoted in `openspec/changes/add-microstate-analysis`. The
+  optional `published.json` holds the Koenig et al. 2023 meta-microstate maps
+  (`{channels, sets: {"4": {labels, maps}}}`, exported from the MICROSTATELAB template file); it
+  only names the clusters A-D and is not kept in the repository. New templates need a new
+  `MICROSTATE_TEMPLATE_ID`, the cohort fitted again and a new model version.

@@ -1,3 +1,4 @@
+import { MICROSTATE_TEMPLATE_ID } from '@/lib/microstate-templates';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -76,7 +77,7 @@ describe('runAnalysis', () => {
       { bytes: bytes.slice(), format: 'edf', segments, preprocessing: { profile: 'full' }, engine: 'test' },
       (s) => stages.push(s)
     );
-    expect(stages).toEqual(['loading', 'periodic', 'cleaning', 'epoching', 'features', 'mu', 'slowing', 'variants', 'spectrograms', 'exporting']);
+    expect(stages).toEqual(['loading', 'periodic', 'cleaning', 'epoching', 'features', 'mu', 'slowing', 'variants', 'microstates', 'spectrograms', 'exporting']);
 
     const qc = results.qc_report;
     expect(qc.artifact_mode).toBe('pipeline');
@@ -92,6 +93,19 @@ describe('runAnalysis', () => {
     expect(results.cleaned_file_format).toBe('.edf');
     // the segments it ran on, so the view can tell when the labels change afterwards
     expect(results.segments).toEqual(segments);
+
+    // microstates: fitted where there is a minute of clean data, a reason where there is not
+    for (const c of ['eo', 'ec'] as const) {
+      const ms = results.microstates![c]!;
+      if ('classes' in ms) {
+        expect(ms.templates).toBe(MICROSTATE_TEMPLATE_ID);
+        expect(ms.seconds).toBeGreaterThanOrEqual(60);
+        expect(Object.keys(ms.classes)).toEqual(['A', 'B', 'C', 'D']);
+        expect(Object.values(ms.classes).reduce((t, v) => t + v.coverage, 0)).toBeCloseTo(1, 6);
+      } else {
+        expect(ms.unavailable).toMatch(/at least 60 seconds/);
+      }
+    }
 
     // QC timeline: whole-recording + per-channel rejected spans, burst at 30 s rejected
     const tl = qc.timeline!;

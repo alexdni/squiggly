@@ -207,7 +207,7 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
         'What each holds: band_power (absolute and relative power per channel and band); connectivity (wPLI per channel pair); ' +
         'coherence (magnitude-squared coherence per channel pair, on the average, linked_ears or laplacian reference); ' +
         'network (graph metrics of the wPLI network, with per-channel clustering and node strength and per-region connectivity); ' +
-        'alpha_peak (individual alpha frequency and power per channel); complexity (Lempel-Ziv per channel); ' +
+        'alpha_peak (individual alpha frequency and power per channel); complexity (Lempel-Ziv per channel); microstates (duration, occurrence and coverage of maps A-D per condition); ' +
         'psd (one channel or region in 1 Hz bins); psd_map (every channel in 1 Hz bins, the data behind the 1 Hz brain maps); ' +
         'spectrogram (one channel over time, 1 Hz bins); events (detected events); ' +
         'screens (mu rhythm, normal variants, paroxysmal slowing, periodic artifacts, EO/EC segments, reference, detection coverage); ' +
