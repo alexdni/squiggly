@@ -1,0 +1,331 @@
+// Fits the reference-cohort model from the per-recording results written by run-cohort.ts.
+//
+//   node scripts/norms/build.mjs && node .norms/fit-norms.mjs <dataDir> <version>
+//
+// <dataDir> holds edf19/<dataset>.manifest.jsonl and results/<dataset>/<id>.<cond>.json.gz.
+// Writes <dataDir>/model/{model.json, recordings.jsonl, validation.json}.
+//
+// Per feature and condition, on the feature's model scale:
+//   y = site intercept + b1·a + b2·a²          (a = centred, scaled age)
+// fitted by least squares, refitted once without residuals beyond 4 robust SDs. The cohort mean is
+// the random-effects mean of the site intercepts, and the SD used for z-scores is
+// sqrt(within-site² + between-site²).
+
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import path from 'node:path';
+import type { AnalysisResults, Condition } from '@/lib/analysis-results';
+import { normFeatures, NORM_CHANNELS } from '@/lib/server/norms/features';
+import { AGE_CENTER, AGE_SCALE, expectedAt, forward, type FeatureFit, type NormDataset, type NormModel } from '@/lib/server/norms/model';
+import { DEFAULT_PREPROCESSING_CONFIG } from '@/lib/constants';
+
+const [dataDir, version = 'v1'] = process.argv.slice(2);
+const MIN_EPOCHS = 30; // 60 s of clean 2 s epochs
+const AGE_MIN = 18;
+const AGE_MAX = 80;
+
+const DATASETS: Record<string, Omit<NormDataset, 'n' | 'age_min' | 'age_max'>> = {
+  lemon: {
+    id: 'lemon',
+    name: 'MPI Leipzig Mind-Brain-Body (LEMON)',
+    license: 'CC BY 4.0 (as listed by the WorldChangers catalog)',
+    citation: 'Babayan A, et al. A mind-brain-body dataset of MRI, EEG, cognition, emotion, and peripheral physiology in young and old adults. Sci Data 6, 180308 (2019).',
+    url: 'https://ftp2.gwdg.de/pub/misc/MPI-Leipzig_Mind-Brain-Body-LEMON/',
+  },
+  ds004148: {
+    id: 'ds004148',
+    name: 'A test-retest resting and cognitive state EEG dataset',
+    license: 'CC0',
+    citation: 'Wang Y, Duan W, Dong D, Ding L, Lei X. A test-retest resting, and cognitive state EEG dataset during multiple subject-driven states. Sci Data 9, 566 (2022). OpenNeuro ds004148.',
+    url: 'https://openneuro.org/datasets/ds004148',
+  },
+  ds004504: {
+    id: 'ds004504',
+    name: "A dataset of EEG recordings from Alzheimer's disease, frontotemporal dementia and healthy subjects",
+    license: 'CC0',
+    citation: "Miltiadous A, et al. A dataset of scalp EEG recordings of Alzheimer's disease, frontotemporal dementia and healthy subjects from routine EEG. Data 8(6), 95 (2023). OpenNeuro ds004504.",
+    url: 'https://openneuro.org/datasets/ds004504',
+  },
+  ds005385: {
+    id: 'ds005385',
+    name: 'Dortmund Vital Study resting-state EEG',
+    license: 'CC0',
+    citation: 'Getzmann S, Gajewski PD, Schneider D, Wascher E. Resting-state EEG data before and after cognitive activity across the adult lifespan and a 5-year follow-up. Sci Data 11, 988 (2024). OpenNeuro ds005385.',
+    url: 'https://openneuro.org/datasets/ds005385',
+  },
+};
+
+interface ManifestRow {
+  id: string; dataset: string; subject: string; session: string | null; error?: string;
+  age: number; age_low: number; age_high: number; sex: string | null; group: string; note: string;
+  recorded_reference: string; duration: number; clipped: number;
+  segments: Partial<Record<Condition, [number, number][]>>;
+}
+
+export interface CohortRecording {
+  id: string; dataset: string; subject: string; session: string; condition: Condition;
+  cohort_group: string; age: number; age_low: number; age_high: number; sex: string | null; note: string;
+  recorded_reference: string; epochs: number; rejection_rate: number; profile: string; bad_channels: string[];
+  in_norm: boolean; exclusion: string | null; features: Record<string, number>;
+}
+
+const round = (v: number) => Number(v.toPrecision(5));
+
+// ---- load ----
+const recordings: CohortRecording[] = [];
+let engine = 'unknown';
+for (const ds of Object.keys(DATASETS)) {
+  const manifest = path.join(dataDir, 'edf19', `${ds}.manifest.jsonl`);
+  if (!existsSync(manifest)) continue;
+  for (const line of readFileSync(manifest, 'utf8').split('\n').filter(Boolean)) {
+    const row = JSON.parse(line) as ManifestRow;
+    if (row.error) continue;
+    for (const cond of ['eo', 'ec'] as Condition[]) {
+      if (!row.segments[cond]?.length) continue;
+      const file = path.join(dataDir, 'results', ds, `${row.id}.${cond}.json.gz`);
+      if (!existsSync(file)) continue;
+      const results = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')) as AnalysisResults;
+      engine = results.processing_metadata?.engine ?? engine;
+      const qc = results.qc_report;
+      const epochs = cond === 'eo' ? qc.final_epochs_eo : qc.final_epochs_ec;
+      // 'ses-session1-eo' → 'session1'; the condition suffix only told the two files apart
+      const session = (row.session ?? '').replace(/-(eo|ec)$/, '').replace(/^ses-/, '') || '1';
+      const firstSession = session === '1' || session === 'session1';
+      const diagnosed = ds === 'lemon' && !['', 'none'].includes(row.note.trim().toLowerCase());
+      const exclusion =
+        row.group !== 'control' ? `clinical group: ${row.group}`
+        : diagnosed ? `screening interview: ${row.note.trim()}`
+        : !firstSession ? 'repeat session'
+        : epochs < MIN_EPOCHS ? `only ${epochs} clean epochs`
+        : row.age < AGE_MIN || row.age > AGE_MAX + 5 ? 'age outside the modelled range'
+        : null;
+      const features = Object.fromEntries(Object.entries(normFeatures(results, cond)).map(([k, v]) => [k, round(v)]));
+      recordings.push({
+        id: `${row.id.replace(/-(eo|ec)$/, '')}.${cond}`, dataset: ds, subject: row.subject, session, condition: cond,
+        cohort_group: row.group, age: row.age, age_low: row.age_low, age_high: row.age_high, sex: row.sex || null, note: row.note,
+        recorded_reference: row.recorded_reference, epochs, rejection_rate: qc.artifact_rejection_rate,
+        profile: String(qc.profile ?? ''), bad_channels: qc.bad_channels ?? [],
+        in_norm: exclusion === null, exclusion, features,
+      });
+    }
+  }
+}
+console.log(`loaded ${recordings.length} recording-conditions, engine ${engine}`);
+
+// ---- fit ----
+function solve(A: number[][], b: number[]): number[] | null {
+  const n = b.length;
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+
+interface Point { y: number; a: number; site: number }
+
+function ols(points: Point[], nSites: number): { coef: number[]; resid: number[] } | null {
+  const p = nSites + 2;
+  const XtX = Array.from({ length: p }, () => new Array<number>(p).fill(0));
+  const Xty = new Array<number>(p).fill(0);
+  const rowOf = (pt: Point) => {
+    const x = new Array<number>(p).fill(0);
+    x[pt.site] = 1; x[nSites] = pt.a; x[nSites + 1] = pt.a * pt.a;
+    return x;
+  };
+  for (const pt of points) {
+    const x = rowOf(pt);
+    for (let i = 0; i < p; i++) { Xty[i] += x[i] * pt.y; for (let j = 0; j < p; j++) XtX[i][j] += x[i] * x[j]; }
+  }
+  const coef = solve(XtX, Xty);
+  if (!coef) return null;
+  return { coef, resid: points.map((pt) => pt.y - rowOf(pt).reduce((s, v, i) => s + v * coef[i], 0)) };
+}
+
+const median = (v: number[]) => { const s = [...v].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const robustSd = (r: number[]) => { const m = median(r); return 1.4826 * median(r.map((x) => Math.abs(x - m))); };
+
+function fitFeature(points: Point[], nSites: number): FeatureFit | null {
+  const sitesPresent = new Set(points.map((p) => p.site));
+  if (points.length < 40 || sitesPresent.size < 2) return null;
+  // sites with no data for this feature get no column
+  const remap = [...sitesPresent].sort((x, y) => x - y);
+  let pts = points.map((p) => ({ ...p, site: remap.indexOf(p.site) }));
+  let fit = ols(pts, remap.length);
+  if (!fit) return null;
+  const s0 = robustSd(fit.resid);
+  if (s0 > 0) {
+    pts = pts.filter((_, i) => Math.abs(fit!.resid[i]) <= 4 * s0);
+    fit = ols(pts, remap.length);
+    if (!fit) return null;
+  }
+  const k = remap.length;
+  const sdWithin = robustSd(fit.resid);
+  if (!(sdWithin > 0)) return null;
+  const nS = remap.map((_, s) => pts.filter((p) => p.site === s).length);
+  const alpha = fit.coef.slice(0, k);
+  // DerSimonian-Laird between-site variance of the intercepts
+  const w = nS.map((n) => n / (sdWithin * sdWithin));
+  const sw = w.reduce((x, y) => x + y, 0);
+  const mw = alpha.reduce((s, x, i) => s + w[i] * x, 0) / sw;
+  const Q = alpha.reduce((s, x, i) => s + w[i] * (x - mw) ** 2, 0);
+  const tau2 = Math.max(0, (Q - (k - 1)) / (sw - w.reduce((s, x) => s + x * x, 0) / sw));
+  const wr = nS.map((n) => 1 / ((sdWithin * sdWithin) / n + tau2));
+  const b0 = alpha.reduce((s, x, i) => s + wr[i] * x, 0) / wr.reduce((x, y) => x + y, 0);
+  const sdSite = Math.sqrt(tau2);
+  return [b0, fit.coef[k], fit.coef[k + 1], Math.sqrt(sdWithin * sdWithin + tau2), sdWithin, sdSite, pts.length].map((v) => Number(v.toPrecision(6))) as FeatureFit;
+}
+
+const siteIds = Object.keys(DATASETS);
+function pointsFor(rows: CohortRecording[], key: string): Point[] {
+  const out: Point[] = [];
+  for (const r of rows) {
+    const v = r.features[key];
+    const y = v === undefined ? null : forward(key, v);
+    if (y !== null) out.push({ y, a: (r.age - AGE_CENTER) / AGE_SCALE, site: siteIds.indexOf(r.dataset) });
+  }
+  return out;
+}
+function fitAll(rows: CohortRecording[]): Record<string, FeatureFit> {
+  const keys = new Set<string>();
+  for (const r of rows) for (const k of Object.keys(r.features)) keys.add(k);
+  const out: Record<string, FeatureFit> = {};
+  for (const key of [...keys].sort()) {
+    const f = fitFeature(pointsFor(rows, key), siteIds.length);
+    if (f) out[key] = f;
+  }
+  return out;
+}
+
+const model: NormModel = {
+  version,
+  created_at: new Date().toISOString(),
+  engine,
+  preprocessing: {
+    high_pass_hz: DEFAULT_PREPROCESSING_CONFIG.high_pass_hz,
+    low_pass_hz: DEFAULT_PREPROCESSING_CONFIG.low_pass_hz,
+    epoch_duration: DEFAULT_PREPROCESSING_CONFIG.epoch_duration,
+    reference: 'average',
+    channels: [...NORM_CHANNELS],
+  },
+  age_min: AGE_MIN,
+  age_max: AGE_MAX,
+  datasets: [],
+  conditions: {},
+};
+
+const family = (key: string) => key.slice(0, key.indexOf('.'));
+const zOf = (fits: Record<string, FeatureFit>, r: CohortRecording, key: string): number | null => {
+  const f = fits[key]; const v = r.features[key];
+  const y = f && v !== undefined ? forward(key, v) : null;
+  return y === null ? null : (y - expectedAt(f, r.age)) / f[3];
+};
+const validation: Record<string, unknown> = {};
+
+for (const cond of ['eo', 'ec'] as Condition[]) {
+  const rows = recordings.filter((r) => r.condition === cond && r.in_norm);
+  if (rows.length < 40) continue;
+  const features = fitAll(rows);
+  model.conditions[cond] = { n: rows.length, features };
+
+  // how the cohort scores against its own model, by feature family
+  const byFamily: Record<string, { n: number; beyond: number; siteShare: number[] }> = {};
+  for (const [key, f] of Object.entries(features)) {
+    const fam = (byFamily[family(key)] ??= { n: 0, beyond: 0, siteShare: [] });
+    fam.siteShare.push((f[5] * f[5]) / (f[3] * f[3]));
+    for (const r of rows) {
+      const z = zOf(features, r, key);
+      if (z === null) continue;
+      fam.n++; if (Math.abs(z) > 1.96) fam.beyond++;
+    }
+  }
+  // leave one site out: fit on the others, score the held-out site
+  const loso: Record<string, Record<string, { mean_z: number; sd_z: number; n: number }>> = {};
+  for (const site of siteIds) {
+    const held = rows.filter((r) => r.dataset === site);
+    const rest = rows.filter((r) => r.dataset !== site);
+    if (held.length < 10 || new Set(rest.map((r) => r.dataset)).size < 2) continue;
+    const fits = fitAll(rest);
+    const acc: Record<string, number[]> = {};
+    for (const key of Object.keys(fits)) {
+      const zs = held.map((r) => zOf(fits, r, key)).filter((z): z is number => z !== null);
+      if (zs.length < 10) continue;
+      // one mean z per feature, so a family is summarised by how far its features sit from 0
+      (acc[family(key) + ':mean'] ??= []).push(zs.reduce((s, z) => s + z, 0) / zs.length);
+      const m = zs.reduce((s, z) => s + z, 0) / zs.length;
+      (acc[family(key) + ':sd'] ??= []).push(Math.sqrt(zs.reduce((s, z) => s + (z - m) ** 2, 0) / zs.length));
+    }
+    loso[site] = {};
+    for (const fam of new Set(Object.keys(acc).map((k) => k.split(':')[0]))) {
+      loso[site][fam] = { mean_z: Number(median(acc[fam + ':mean']).toFixed(2)), sd_z: Number(median(acc[fam + ':sd']).toFixed(2)), n: held.length };
+    }
+  }
+  validation[cond] = {
+    n: rows.length,
+    by_dataset: Object.fromEntries(siteIds.map((s) => [s, rows.filter((r) => r.dataset === s).length])),
+    families: Object.fromEntries(Object.entries(byFamily).map(([k, v]) => [k, {
+      share_beyond_1_96: Number((v.beyond / v.n).toFixed(4)),
+      median_site_variance_share: Number(median(v.siteShare).toFixed(3)),
+    }])),
+    leave_one_site_out: loso,
+  };
+}
+
+// test-retest in the dataset recorded three times: correlation between sessions 1 and 2
+const retest: Record<string, Record<string, number>> = {};
+for (const cond of ['eo', 'ec'] as Condition[]) {
+  const s1 = new Map(recordings.filter((r) => r.dataset === 'ds004148' && r.condition === cond && r.session === 'session1').map((r) => [r.subject, r]));
+  const s2 = recordings.filter((r) => r.dataset === 'ds004148' && r.condition === cond && r.session === 'session2' && s1.has(r.subject));
+  if (s2.length < 20) continue;
+  const acc: Record<string, number[]> = {};
+  for (const key of Object.keys(model.conditions[cond]?.features ?? {})) {
+    const xs: number[] = []; const ys: number[] = [];
+    for (const r of s2) {
+      const a = forward(key, s1.get(r.subject)!.features[key] ?? NaN); const b = forward(key, r.features[key] ?? NaN);
+      if (a !== null && b !== null) { xs.push(a); ys.push(b); }
+    }
+    if (xs.length < 20) continue;
+    const mx = xs.reduce((s, v) => s + v, 0) / xs.length; const my = ys.reduce((s, v) => s + v, 0) / ys.length;
+    const sxy = xs.reduce((s, v, i) => s + (v - mx) * (ys[i] - my), 0);
+    const sxx = xs.reduce((s, v) => s + (v - mx) ** 2, 0); const syy = ys.reduce((s, v) => s + (v - my) ** 2, 0);
+    if (sxx > 0 && syy > 0) (acc[family(key)] ??= []).push(sxy / Math.sqrt(sxx * syy));
+  }
+  retest[cond] = Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, Number(median(v).toFixed(2))]));
+}
+validation.test_retest_r = retest;
+
+model.datasets = siteIds
+  .map((id) => {
+    const rows = recordings.filter((r) => r.dataset === id && r.in_norm);
+    const ages = rows.flatMap((r) => [r.age_low, r.age_high]);
+    return {
+      ...DATASETS[id],
+      n: { eo: rows.filter((r) => r.condition === 'eo').length, ec: rows.filter((r) => r.condition === 'ec').length },
+      age_min: Math.min(...ages), age_max: Math.max(...ages),
+    };
+  })
+  .filter((d) => (d.n.eo ?? 0) + (d.n.ec ?? 0) > 0);
+
+const exclusions: Record<string, number> = {};
+for (const r of recordings) if (r.exclusion) exclusions[r.exclusion.replace(/:.*/, '').replace(/only \d+/, 'too few')] = (exclusions[r.exclusion.replace(/:.*/, '').replace(/only \d+/, 'too few')] ?? 0) + 1;
+validation.exclusions = exclusions;
+validation.profiles = Object.fromEntries(['gedai', 'full'].map((p) => [p, recordings.filter((r) => r.in_norm && r.profile === p).length]));
+
+const outDir = path.join(dataDir, 'model');
+mkdirSync(outDir, { recursive: true });
+writeFileSync(path.join(outDir, 'model.json'), JSON.stringify(model));
+writeFileSync(path.join(outDir, 'recordings.jsonl'), recordings.map((r) => JSON.stringify(r)).join('\n') + '\n');
+writeFileSync(path.join(outDir, 'validation.json'), JSON.stringify(validation, null, 1));
+for (const cond of ['eo', 'ec'] as Condition[]) {
+  const c = model.conditions[cond];
+  if (c) console.log(`${cond}: n=${c.n}, ${Object.keys(c.features).length} features`);
+}
+console.log(JSON.stringify(validation, null, 1));

@@ -9,6 +9,8 @@ import ThemeToggle from '@/components/ThemeToggle';
 import SquigglyLogo from '@/components/SquigglyLogo';
 import ConditionLabelEditor, { reanalyzeAfterRelabel } from '@/components/ConditionLabelEditor';
 import { labelSummary, labelsOf } from '@/lib/eeg-condition';
+import SubjectInfoEditor, { parseAge, saveSubject, SEX_OPTIONS } from './SubjectInfoEditor';
+import { SUBJECT_AGE_MAX, SUBJECT_AGE_MIN, type SubjectSex } from '@/lib/subject-info';
 import { formatRecordedAt } from '@/lib/recording-time';
 import ShareSessionModal from '@/components/ShareSessionModal';
 
@@ -34,6 +36,10 @@ interface Recording {
   latest_analysis?: { id: string; status: string; started_at: string | null; completed_at: string | null } | null;
   /** when the recording was made, as the file states it */
   recorded_at?: string | null;
+  /** the person recorded: years, 'F' | 'M', and where the age came from */
+  subject_age?: number | string | null;
+  subject_sex?: string | null;
+  subject_age_source?: string | null;
 }
 
 interface ProjectDetailsClientProps {
@@ -97,6 +103,37 @@ export default function ProjectDetailsClient({
       return next;
     });
   const allSelected = recordings.length > 0 && recordings.every((r) => selectedIds.has(r.id));
+
+  // Age and sex for several recordings at once (the sessions of one person)
+  const [bulkAge, setBulkAge] = useState('');
+  const [bulkSex, setBulkSex] = useState<SubjectSex | ''>('');
+  const [bulkSubjectBusy, setBulkSubjectBusy] = useState(false);
+  const [bulkSubjectError, setBulkSubjectError] = useState<string | null>(null);
+  const handleBulkSubject = async () => {
+    const age = parseAge(bulkAge);
+    if (age === undefined) {
+      setBulkSubjectError(`Age in years, up to ${SUBJECT_AGE_MAX}`);
+      return;
+    }
+    const update = { ...(age !== null ? { subject_age: age } : {}), ...(bulkSex ? { subject_sex: bulkSex } : {}) };
+    setBulkSubjectBusy(true);
+    setBulkSubjectError(null);
+    const failed: string[] = [];
+    for (const id of selectedIds) {
+      try {
+        const updated = await saveSubject(id, update);
+        setRecordings((prev) => prev.map((r) => (r.id === id ? { ...r, ...updated } : r)));
+      } catch {
+        failed.push(recordings.find((r) => r.id === id)?.filename ?? id);
+      }
+    }
+    setBulkSubjectBusy(false);
+    if (failed.length) setBulkSubjectError(`Not saved for: ${failed.join(', ')}`);
+    else {
+      setBulkAge('');
+      setBulkSex('');
+    }
+  };
 
   // Re-runs each selected recording's latest analysis with its saved settings (creating one when
   // the recording has none). Running analyses are left alone.
@@ -418,6 +455,42 @@ export default function ProjectDetailsClient({
                 </button>
                 <span className="text-xs text-gray-600">Each file re-runs with its own saved settings.</span>
               </div>
+              {selectedIds.size > 0 && (
+                <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+                  <span>Set for the {selectedIds.size} selected:</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={SUBJECT_AGE_MIN}
+                    max={SUBJECT_AGE_MAX}
+                    step="0.1"
+                    placeholder="Age"
+                    aria-label="Age for the selected recordings"
+                    value={bulkAge}
+                    onChange={(e) => setBulkAge(e.target.value)}
+                    className="w-20 rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900"
+                  />
+                  <select
+                    aria-label="Sex for the selected recordings"
+                    value={bulkSex}
+                    onChange={(e) => setBulkSex(e.target.value as SubjectSex | '')}
+                    className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-sm text-gray-900"
+                  >
+                    {SEX_OPTIONS.map(([v, text]) => (
+                      <option key={v} value={v}>{text}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={handleBulkSubject}
+                    disabled={bulkSubjectBusy || (bulkAge.trim() === '' && bulkSex === '')}
+                    className="rounded-md bg-neuro-primary px-3 py-1 text-sm font-medium text-white hover:bg-neuro-accent disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {bulkSubjectBusy ? 'Saving…' : 'Apply'}
+                  </button>
+                  <span className="text-xs text-gray-600">Only the fields you fill in are changed.</span>
+                  {bulkSubjectError && <span role="alert" className="text-xs text-red-700">{bulkSubjectError}</span>}
+                </div>
+              )}
               {editingLabels && (
                 <ConditionLabelEditor
                   recording={editingLabels}
@@ -444,6 +517,9 @@ export default function ProjectDetailsClient({
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                       Duration
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Age / Sex
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                       EO/EC Labels
@@ -484,6 +560,14 @@ export default function ProjectDetailsClient({
                         <div className="text-sm text-gray-800">
                           {formatDuration(recording.duration_seconds)}
                         </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <SubjectInfoEditor
+                          recordingId={recording.id}
+                          label={recording.filename}
+                          value={recording}
+                          onSaved={(updated) => setRecordings((prev) => prev.map((r) => (r.id === recording.id ? { ...r, ...updated } : r)))}
+                        />
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-2 text-sm">

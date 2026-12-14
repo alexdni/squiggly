@@ -39,6 +39,7 @@ import ConnectivityHead from './visuals/ConnectivityHead';
 import SpectrogramGrid from './visuals/Spectrogram';
 import RejectionTimeline from './visuals/RejectionTimeline';
 import PsdSection from './visuals/PsdSection';
+import ReferenceComparison from './visuals/ReferenceComparison';
 import PeriodicArtifactsCard from './visuals/PeriodicArtifacts';
 import ConditionLabelEditor from './ConditionLabelEditor';
 import { labelSummary, labelsOf, resultsMatchLabels } from '@/lib/eeg-condition';
@@ -84,6 +85,10 @@ interface Recording {
   ec_start: number | null;
   ec_end: number | null;
   project_id: string;
+  /** years, when the uploader gave it; used for the reference-cohort comparison */
+  subject_age?: number | string | null;
+  subject_sex?: string | null;
+  subject_age_source?: string | null;
   created_at: string;
   /** when the recording was made, as the file states it */
   recorded_at?: string | null;
@@ -1448,6 +1453,16 @@ export default function AnalysisDetailsClient({
                   fileStem={analysis.recording.filename.replace(/\.[^.]+$/, '')}
                 />
               </div>
+            )}
+
+            {/* Comparison with the reference cohort; renders nothing when no model is installed */}
+            {results?.band_power && (results.band_power.eo || results.band_power.ec) && (
+              <ReferenceComparison
+                analysisId={analysis.id}
+                recordingId={analysis.recording.id}
+                subject={analysis.recording}
+                canEdit={canEdit}
+              />
             )}
 
             {/* Complexity & Connectivity Analysis */}

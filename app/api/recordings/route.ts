@@ -6,6 +6,7 @@ import { checkProjectPermission, canAccessRecording } from '@/lib/rbac';
 import { validateEDFMontage, validateBDFMontage } from '@/lib/edf-validator';
 import { detectReference } from '@/lib/eeg-labels';
 import { recordedAtFromFile } from '@/lib/recording-time';
+import { detectSubject } from '@/lib/subject-info';
 import { readEdfHeader } from '@/lib/server/eeg/io/edf';
 
 /** The recorded reference as the file's channel labels state it; 'unknown' when they say nothing. */
@@ -249,6 +250,14 @@ export async function POST(request: Request) {
       ec_end: finalEcEnd ?? null,
       uploaded_by: user.id,
     };
+    // Age and sex when the file states them (header birthdate, "AGE 58" in the name); the uploader
+    // can correct them afterwards. Only set when found, as for the TheraQ phase below.
+    const subject = detectSubject(fileBuffer, filename, new Date());
+    if (subject.age !== null) {
+      recordingData.subject_age = subject.age;
+      recordingData.subject_age_source = subject.ageSource;
+    }
+    if (subject.sex) recordingData.subject_sex = subject.sex;
     // TheraQ phase role from the filename (e.g. "..._EO1.edf"); only set when recognised so
     // databases without the TheraQ migration keep accepting uploads.
     const phase = detectTheraqPhase(filename);

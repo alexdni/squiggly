@@ -1,0 +1,87 @@
+// The numbers a recording is compared on, read out of `analyses.results` one condition at a time.
+// The reference cohort and an uploaded recording both go through this function, so a key always
+// means the same thing on both sides.
+//
+// Keys: abs.<band>.<ch> (µV²), rel.<band>.<ch> (fraction of 1-45 Hz), psd.<hz>.<ch> (µV²/Hz in
+// the 1 Hz bin starting at <hz>), psdrel.<hz>.<ch> (that bin's share of the channel's total),
+// iaf.<ch> (Hz), lzc.<ch>, tbr.<region>, atr.<region>, asym.<pair>, net.<band>.<metric>.
+
+import { BAND_NAMES, CONNECTIVITY_BAND_NAMES, type AnalysisResults, type Condition } from '@/lib/analysis-results';
+import { CHANNELS_10_20 } from '@/lib/eeg-labels';
+import { binChannels, HZ_BINS } from '@/lib/psd-bins';
+import { computeAsymmetry, computeBandRatios } from '@/lib/server/eeg/features/derived';
+
+export const NORM_CHANNELS: readonly string[] = CHANNELS_10_20;
+
+const NETWORK_METRICS = ['global_efficiency', 'mean_clustering_coefficient', 'interhemispheric_connectivity'] as const;
+
+type Results = Pick<AnalysisResults, 'band_power' | 'alpha_peak' | 'lzc' | 'connectivity' | 'psd'>;
+
+export function normFeatures(results: Results, cond: Condition): Record<string, number> {
+  const out: Record<string, number> = {};
+  const put = (key: string, v: unknown) => {
+    if (typeof v === 'number' && Number.isFinite(v)) out[key] = v;
+  };
+
+  const bp = results.band_power?.[cond];
+  if (bp) {
+    for (const ch of NORM_CHANNELS) {
+      for (const band of BAND_NAMES) {
+        put(`abs.${band}.${ch}`, bp[ch]?.[band]?.absolute);
+        put(`rel.${band}.${ch}`, bp[ch]?.[band]?.relative);
+      }
+    }
+    // Recomputed per condition: the stored ratios and asymmetry describe one condition only
+    const ratios = computeBandRatios(bp);
+    put('tbr.frontal', ratios.theta_beta_ratio.frontal_avg);
+    put('tbr.central', ratios.theta_beta_ratio.central_avg);
+    put('atr.occipital', ratios.alpha_theta_ratio.occipital_avg);
+    put('atr.parietal', ratios.alpha_theta_ratio.parietal_avg);
+    for (const [name, v] of Object.entries(computeAsymmetry(bp))) put(`asym.${name}`, v);
+  }
+
+  const psd = results.psd?.[cond];
+  if (psd) {
+    const binned = binChannels(psd);
+    for (const ch of NORM_CHANNELS) {
+      const bins = binned[ch];
+      if (!bins) continue;
+      const total = bins.reduce<number>((t, b) => t + (typeof b === 'number' && Number.isFinite(b) ? b : 0), 0);
+      HZ_BINS.forEach((hz, i) => {
+        put(`psd.${hz}.${ch}`, bins[i]);
+        if (total > 0 && typeof bins[i] === 'number') put(`psdrel.${hz}.${ch}`, (bins[i] as number) / total);
+      });
+    }
+  }
+
+  const peaks = results.alpha_peak?.[cond];
+  const lzc = results.lzc?.[cond];
+  for (const ch of NORM_CHANNELS) {
+    // 0 Hz is how the pipeline reports "no alpha peak found"
+    const f = peaks?.[ch]?.peak_frequency;
+    if (f && f > 0) put(`iaf.${ch}`, f);
+    put(`lzc.${ch}`, lzc?.[ch]?.normalized_lzc);
+  }
+
+  const net = results.connectivity?.[cond]?.network_metrics;
+  if (net) {
+    for (const band of CONNECTIVITY_BAND_NAMES) {
+      for (const m of NETWORK_METRICS) put(`net.${band}.${m}`, net[band]?.[m]);
+    }
+  }
+  return out;
+}
+
+/** Why a recording cannot be compared with the cohort, or null when it can. */
+export function comparabilityIssue(results: Pick<AnalysisResults, 'qc_report' | 'reference' | 'band_power'>, cond: Condition): string | null {
+  const bp = results.band_power?.[cond];
+  if (!bp) return 'No data for this condition.';
+  const labels = Object.keys(bp);
+  if (labels.length !== NORM_CHANNELS.length || !NORM_CHANNELS.every((ch) => ch in bp)) {
+    return 'The reference cohort was analysed on the 19 channels of the 10-20 system; this recording has a different set of channels.';
+  }
+  if (results.reference && results.reference.applied !== 'average') {
+    return 'The reference cohort is on the average reference. Re-analyze with the average reference to compare.';
+  }
+  return null;
+}

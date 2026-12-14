@@ -1,0 +1,36 @@
+# Reference cohort
+
+Builds the model behind the "Reference Cohort Comparison" section: public resting-state datasets,
+cut to the 19 channels of the 10-20 system, run through this app's own analysis, then an age
+curve fitted per feature. See `openspec/changes/add-reference-cohort-comparison/design.md` for
+why it is built this way.
+
+Raw data and results live outside the repository, in a data directory (`~/data/squiggly-norms`
+below; about 105 GB raw, 9 GB of 19-channel EDF).
+
+| Step | Command | Output |
+| --- | --- | --- |
+| File lists | `python3 -I scripts/norms/make_lists.py $D/tools` | `*.list` (url, path) |
+| Download | `scripts/norms/fetch.sh $D/tools/<name>.list 8` | `$D/raw/` |
+| 19-channel EDF | `python scripts/norms/convert19.py <dataset> 12` (needs `mne`) | `$D/edf19/<dataset>/`, `<dataset>.manifest.jsonl` |
+| Analyse | `node scripts/norms/build.mjs`, then `node .norms/run-cohort.mjs $D/edf19/<dataset>.manifest.jsonl $D/results/<dataset> <shard>/<of>` | one `.json.gz` per recording and condition |
+| Fit | `node .norms/fit-norms.mjs $D v1` | `$D/model/{model.json, recordings.jsonl, validation.json}` |
+| Load | `node --env-file=.env.local .norms/load-db.mjs $D --activate` | rows in `reference_norm_models`, `reference_cohort_recordings` |
+
+Datasets: `lemon`, `ds004148`, `ds004504`, `ds005385`. The scripts expect the data directory at
+`~/data/squiggly-norms`.
+
+Things to know:
+
+- LEMON's raw EEG is mirrored at `fcp-indi.s3.amazonaws.com` under INDI ids (`name_match.csv`
+  maps them); its header files name the original ids, so the data and marker files are linked
+  under those names. Five LEMON participants have no raw resting EEG at either source.
+- LEMON alternates one-minute eyes-closed (marker S210) and eyes-open (S200) blocks. Each
+  condition is analysed over the span of its blocks with the other blocks marked as artifact.
+- The cohort runner replaces the periodic-artifact detector with a stub (`periodic-stub.ts`): the
+  engine's detector does not return on some recordings (long ones especially). It feeds no
+  modelled feature.
+- Each recording runs in its own process with a 4-minute limit; a failure leaves an
+  `.error.txt` beside the results and is skipped on the next run until that file is removed.
+- A new engine version or new preprocessing defaults need a new model version: analyse again
+  into a fresh results directory, fit, load, activate.

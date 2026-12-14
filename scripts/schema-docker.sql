@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS recordings (
   montage TEXT NOT NULL DEFAULT '10-20',
   reference TEXT NOT NULL DEFAULT 'LE',
   recorded_at TEXT,
+  subject_age NUMERIC(5, 2),
+  subject_sex TEXT,
+  subject_age_source TEXT,
   condition_type TEXT DEFAULT 'BOTH',
   eo_label TEXT,
   ec_label TEXT,
@@ -165,6 +168,43 @@ CREATE INDEX IF NOT EXISTS idx_project_analyses_status ON project_analyses(statu
 DROP TRIGGER IF EXISTS update_project_analyses_updated_at ON project_analyses;
 CREATE TRIGGER update_project_analyses_updated_at BEFORE UPDATE ON project_analyses
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Reference-cohort comparison (see supabase/migrations/add_reference_norms.sql). Empty until a
+-- model is loaded with scripts/norms/load-db.ts; the app then shows no comparison.
+ALTER TABLE recordings ADD COLUMN IF NOT EXISTS subject_age NUMERIC(5, 2);
+ALTER TABLE recordings ADD COLUMN IF NOT EXISTS subject_sex TEXT;
+ALTER TABLE recordings ADD COLUMN IF NOT EXISTS subject_age_source TEXT;
+CREATE TABLE IF NOT EXISTS reference_norm_models (
+  version TEXT PRIMARY KEY,
+  active BOOLEAN NOT NULL DEFAULT FALSE,
+  model JSONB NOT NULL,
+  validation JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS reference_cohort_recordings (
+  model_version TEXT NOT NULL REFERENCES reference_norm_models(version) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  session TEXT NOT NULL,
+  condition TEXT NOT NULL,
+  cohort_group TEXT NOT NULL,
+  age NUMERIC(5, 2) NOT NULL,
+  age_low NUMERIC(5, 2) NOT NULL,
+  age_high NUMERIC(5, 2) NOT NULL,
+  sex TEXT,
+  note TEXT,
+  recorded_reference TEXT,
+  epochs INTEGER NOT NULL,
+  rejection_rate NUMERIC(6, 2),
+  profile TEXT,
+  bad_channels TEXT[] NOT NULL DEFAULT '{}',
+  in_norm BOOLEAN NOT NULL,
+  exclusion TEXT,
+  features JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (model_version, id)
+);
 
 -- Note: In Docker mode, we don't use Row Level Security (RLS).
 -- Access control is handled at the application layer.

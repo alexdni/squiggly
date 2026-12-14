@@ -72,3 +72,4 @@ pip-delete-this-directory.txt
 /vendor/
 **/biofeedback-core/
 .superpowers/
+/.norms/

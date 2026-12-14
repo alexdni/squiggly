@@ -24,7 +24,7 @@ Start from data quality
 
 Patterns, not diagnoses
 - risk_patterns are heuristic screens, not diagnoses. Report them as screens that fired.
-- Squiggly uses no normative database. "Elevated" or "reduced" means relative to typical literature ranges and to within-subject contrasts (EO vs EC, session vs session). Say this once, not on every line.
+- These results carry no normative z-scores: the app's reference-cohort comparison (age-matched healthy adults) is shown on its analysis page only. Here, "elevated" or "reduced" means relative to typical literature ranges and to within-subject contrasts (EO vs EC, session vs session). Say this once, not on every line.
 
 Clinical correlations to draw on
 - EO→EC alpha reactivity: posterior alpha (O1, O2, P3, Pz, P4) typically rises 50–100%+ when the eyes close. Under 30% is reduced, associated with cognitive decline, depression and some neurodegenerative conditions. An anterior alpha increase larger than the posterior one is atypical.
