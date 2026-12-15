@@ -34,7 +34,7 @@ The system SHALL compute microstates only for a condition that has all 19 channe
 - **THEN** the microstate result says at least 60 seconds are needed
 
 ### Requirement: Microstate Section
-The analysis page SHALL show a Microstates section with the four template maps and, for each condition, a table of duration, occurrence and coverage per class with the seconds analysed and the variance explained. When the reference-cohort comparison has scores for the recording, each value SHALL carry its z-score, with the cohort's median and 5th-95th percentile range available on the value. The section SHALL warn when fewer than 120 seconds were analysed, and SHALL state that the numbers vary with alertness and do not identify a condition in one person.
+The analysis page SHALL show a Microstates section with the four template maps and, for each condition, a table of duration, occurrence and coverage per class with the seconds analysed and the variance explained. When the reference-cohort comparison has scores for the recording, each value SHALL carry its z-score, with the cohort's median and 5th-95th percentile range available on the value. The maps SHALL be drawn as the band power maps are (the same cards, colours and legend). The section SHALL explain what microstates and the three numbers are, and how to use them: z-scores first, eyes closed over eyes open, patterns over single values, like-for-like sessions. The section SHALL warn when fewer than 120 seconds were analysed, and SHALL state that the numbers vary with alertness and do not identify a condition in one person.
 
 #### Scenario: Age known
 - **GIVEN** a 19-channel analysis on the average reference whose recording has an age inside the cohort's range

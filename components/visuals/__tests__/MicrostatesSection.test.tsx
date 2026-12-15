@@ -35,6 +35,9 @@ describe('MicrostatesSection', () => {
     expect(html).toContain('>3.25<');
     expect(html).toContain('>25<'); // coverage as a percentage
     expect(html).not.toContain('z-scores compare');
+    expect(html).toContain('What microstates are');
+    expect(html).toContain('How to use these numbers');
+    expect(html).toContain('Color Legend (relative voltage)');
   });
 
   it('adds z-scores and the cohort range when the comparison has them', () => {

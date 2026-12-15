@@ -5,7 +5,8 @@ import type { Condition, MicrostateFit, MicrostateSummary } from '@/lib/analysis
 import { MICROSTATE_CHANNELS, MICROSTATE_SHORT_SECONDS, MICROSTATE_TEMPLATES, MICROSTATE_TEMPLATE_NOTES } from '@/lib/microstate-templates';
 import type { ComparedFeature, ReferenceComparisonResponse } from '@/lib/reference-comparison';
 import Topomap from './Topomap';
-import { coolwarm } from './topo';
+import { MasterLegend } from './TopomapGrid';
+import { CANVAS_SIZE, LEGEND_GRADIENT_CSS, qeegDiscrete } from './topoRender';
 import { CONDITIONS, CONDITION_LABELS } from './data';
 
 export interface MicrostatesSectionProps {
@@ -24,6 +25,9 @@ export const MICROSTATE_METRICS = [
 const isFit = (m: MicrostateSummary | null | undefined): m is MicrostateFit & { templates: string } => !!m && 'classes' in m;
 const zText = (z: number) => `${z > 0 ? '+' : ''}${z.toFixed(1)}`;
 
+const POLARITY_LEGEND = { format: (v: number) => (v > 0 ? `+${v}` : String(v)), gradient: LEGEND_GRADIENT_CSS };
+
+/** The four template maps, drawn as the band power maps are: one bordered card each, the same colours and legend. */
 function TemplateMaps() {
   const maps = useMemo(
     () =>
@@ -34,20 +38,81 @@ function TemplateMaps() {
     []
   );
   return (
-    <div className="flex flex-wrap justify-center gap-6 mb-2">
-      {MICROSTATE_TEMPLATES.classes.map((name, i) => (
-        <div key={name} style={{ width: 150 }}>
-          <Topomap
-            values={maps[i]}
-            scale={{ vmin: -1, vmax: 1 }}
-            colormap={coolwarm}
-            label={`Map ${name}`}
-            sublabel={MICROSTATE_TEMPLATE_NOTES[name] ?? ''}
-            ariaLabel={`Microstate map ${name}: ${MICROSTATE_TEMPLATE_NOTES[name] ?? ''}`}
-            maxSize={140}
-          />
-        </div>
-      ))}
+    <div>
+      <div className="mb-4">
+        <MasterLegend title="Color Legend (relative voltage)" note="(each map scaled to its own peak; a map and its mirror in polarity count as the same state)" />
+      </div>
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        {MICROSTATE_TEMPLATES.classes.map((name, i) => (
+          <figure key={name} className="border border-gray-200 rounded-lg p-3">
+            <figcaption className="flex flex-col items-center mb-1">
+              <span className="text-xs font-semibold">Map {name}</span>
+              <span style={{ fontSize: 9, color: '#888', minHeight: 12 }}>{MICROSTATE_TEMPLATE_NOTES[name] ?? ''}</span>
+            </figcaption>
+            <div className="grid grid-cols-1">
+              <Topomap
+                values={maps[i]}
+                scale={{ vmin: -1, vmax: 1 }}
+                colormap={qeegDiscrete}
+                legend={POLARITY_LEGEND}
+                ariaLabel={`Microstate map ${name}: ${MICROSTATE_TEMPLATE_NOTES[name] ?? ''}`}
+                maxSize={CANVAS_SIZE}
+              />
+            </div>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function About() {
+  return (
+    <div className="mb-5 text-sm text-gray-800">
+      <h3 className="text-sm font-semibold text-gray-900 mb-1">What microstates are</h3>
+      <p>
+        At any instant the voltage across the scalp forms a pattern. At rest that pattern does not drift smoothly: it holds one
+        shape for roughly 60 to 120 ms, then switches quickly to another. These short stable periods are microstates. Four
+        shapes, called maps A to D, account for most resting activity in most people. Every moment of the cleaned recording is
+        labelled with the map it resembles most, and three numbers are reported for each map:
+      </p>
+      <ul className="list-disc pl-5 mt-1 space-y-0.5">
+        <li><span className="font-medium">Duration</span>: how long the map holds, on average, each time it appears.</li>
+        <li><span className="font-medium">Occurrence</span>: how many times per second it appears.</li>
+        <li><span className="font-medium">Coverage</span>: the share of the recording spent in it.</li>
+      </ul>
+    </div>
+  );
+}
+
+function HowToUse() {
+  return (
+    <div className="mt-5 bg-blue-50 border border-blue-200 rounded-sm p-3 text-sm text-gray-800">
+      <h3 className="text-sm font-semibold text-gray-900 mb-1">How to use these numbers</h3>
+      <ul className="list-disc pl-5 space-y-1">
+        <li>
+          Read the z-scores before the raw values. The values shift with age, so the z-score says how far a value sits from
+          healthy adults of the same age. A z-score of 2 or beyond, shown in bold, is unusual for the age.
+        </li>
+        <li>
+          Trust eyes closed more than eyes open. In the reference cohort the eyes-closed numbers repeated well from one session
+          to the next and the eyes-open numbers much less, so treat eyes-open z-scores as a rough guide.
+        </li>
+        <li>
+          Look for a pattern, not a single cell. A map that is longer, more frequent and covers more time tells one story;
+          one bold value among twelve can be chance.
+        </li>
+        <li>
+          Compare like with like. Drowsiness changes these numbers, so compare sessions recorded in the same condition, at a
+          similar level of alertness, each with at least {MICROSTATE_SHORT_SECONDS} s of clean data.
+        </li>
+        <li>
+          Research loosely links maps A and B to auditory and visual processing, C to self-directed thought and D to
+          attention. These links, like the differences reported in conditions such as schizophrenia or dementia, are averages
+          across groups and are still debated. They do not identify a condition in one person; use the numbers alongside
+          the rest of the analysis, not as a finding on their own.
+        </li>
+      </ul>
     </div>
   );
 }
@@ -122,8 +187,8 @@ export default function MicrostatesSection({ microstates, reference }: Microstat
   const anyZ = fitted.some((c) => reference?.conditions?.[c]?.features?.['msdur.A']);
   return (
     <div>
+      <About />
       <TemplateMaps />
-      <p className="text-xs text-gray-700 text-center mb-4">Red and blue are opposite polarity; a map and its mirror in polarity count as the same state.</p>
       {fitted.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {fitted.map((c) => (
@@ -145,10 +210,10 @@ export default function MicrostatesSection({ microstates, reference }: Microstat
             : reference?.available
               ? 'Set the age in the Reference Cohort Comparison section to add z-scores. '
               : ''}
-          These numbers describe the recording and vary with alertness from one session to the next. Differences reported in
-          research are averages across groups of people; they do not identify a condition in one person.
+          These numbers describe the recording and vary with alertness from one session to the next.
         </p>
       )}
+      <HowToUse />
     </div>
   );
 }
