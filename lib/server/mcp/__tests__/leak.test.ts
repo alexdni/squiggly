@@ -9,6 +9,10 @@ import { sessionId } from '@/lib/server/mcp/ids';
 import { TREND_METRICS } from '@/lib/server/mcp/trend';
 import { PROJECT_ID } from './fixtures';
 import { mcpHarness, world } from './harness';
+import { modelFor } from './normModel';
+
+const norm = vi.hoisted(() => ({ model: null as unknown }));
+vi.mock('@/lib/server/norms/store', () => ({ getActiveNormModel: async () => norm.model }));
 
 const DENY_KEYS = new Set([
   'client_metadata', 'age', 'gender', 'primary_issue', 'name', 'description', 'filename', 'file_path', 'email',
@@ -43,6 +47,8 @@ afterEach(() => {
 describe('MCP leak test', () => {
   it('no output of any tool, prompt or resource carries identifying data or engine internals', async () => {
     const w = world();
+    norm.model = modelFor(w.oldA.results as never, { 'rel.theta.Fz': 2.6 });
+    (w.old as unknown as Record<string, unknown>).subject_age = 43.3;
     const { rpc, call } = mcpHarness(w.tables);
     const outputs: [string, unknown][] = [];
     const tool = async (name: string, args: object = {}) => {
@@ -71,6 +77,8 @@ describe('MCP leak test', () => {
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'psd_map', region: 'frontal' });
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'spectrogram', channel: 'Fp1', condition: 'eo' });
     await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'qc', condition: 'ec' });
+    await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'zscores', measure: 'microstates' });
+    await tool('get_analysis_detail', { analysis: w.oldA.id, section: 'zscores', measure: 'coherence', band: 'alpha', channel: 'Fz', age: 30 });
     await tool('compare_sessions', { a: w.oldA.id, b: w.eoA.id });
     await tool('compare_sessions', { a: sessionId([w.old.id]), b: `https://squiggly.example/analyses/${w.ecA.id}` });
     await tool('get_metric_trend', { project: PROJECT_ID, metrics: [...TREND_METRICS], last_n: 20 });

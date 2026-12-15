@@ -342,8 +342,9 @@ https://squiggly.alexni.ai/api/mcp
 
 You sign in to Squiggly, then approve the connection on the consent screen. Access is read-only and
 limited to the projects you can already open. The assistant sees EEG measurements only (QC, band
-power, connectivity, asymmetry, complexity, events, comparisons); client details, project names and
-file names are never shared. Projects appear as "Project 1a2b3c4d".
+power, connectivity, coherence, microstates, asymmetry, complexity, events, comparisons, and z-scores
+against the reference cohort); client details, project names and file names are never shared, and the
+age stored for a recording is used for z-scores without being sent. Projects appear as "Project 1a2b3c4d".
 
 Tools: `list_projects`, `list_sessions`, `get_session_summary`, `get_analysis_detail`,
 `compare_sessions`, `get_metric_trend`. Prompts: `interpret_session`, `compare_two_sessions`.

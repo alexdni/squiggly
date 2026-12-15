@@ -7,7 +7,9 @@ import { z } from 'zod';
 import type { CallToolResult, McpServer, ServerContext } from '@modelcontextprotocol/server';
 import type { DatabaseClient } from '@/lib/db/types';
 import { compareSessions } from './compare';
-import { listProjects, listSessions, loadAnalysis, loadProjectSummaries, loadSession, type LoadedSession } from './data';
+import { listProjects, listSessions, loadAnalysis, loadProjectSummaries, loadSession, loadSubjectAge, type LoadedSession } from './data';
+import { getActiveNormModel } from '@/lib/server/norms/store';
+import { ZSCORE_MEASURE_NAMES, buildZScores } from './zscores';
 import { DETAIL_SECTIONS, buildDetail, type SpectrogramLoader } from './detail';
 import type { Condition, SpectrogramData } from '@/lib/analysis-results';
 import { getStorageClient } from '@/lib/storage';
@@ -208,12 +210,13 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
         'coherence (magnitude-squared coherence per channel pair, on the average, linked_ears or laplacian reference); ' +
         'network (graph metrics of the wPLI network, with per-channel clustering and node strength and per-region connectivity); ' +
         'alpha_peak (individual alpha frequency and power per channel); complexity (Lempel-Ziv per channel); microstates (duration, occurrence and coverage of maps A-D per condition); ' +
+        `zscores (the analysis against healthy adults of the same age from the reference cohort: without \`measure\` an overview per measure with the largest deviations; with \`measure\` (${ZSCORE_MEASURE_NAMES.join(', ')}) every feature of it, largest |z| first; uses the age stored for the recording unless \`age\` is given); ` +
         'psd (one channel or region in 1 Hz bins); psd_map (every channel in 1 Hz bins, the data behind the 1 Hz brain maps); ' +
         'spectrogram (one channel over time, 1 Hz bins); events (detected events); ' +
         'screens (mu rhythm, normal variants, paroxysmal slowing, periodic artifacts, EO/EC segments, reference, detection coverage); ' +
         'sloreta (source maxima per band); hrv; qc (quality, cleaning steps, rejected epochs with reasons). ' +
         'Optional filters: condition (eo or ec); band (band_power, connectivity, coherence, network); channel (band_power, psd, spectrogram, or pairs touching it in connectivity and coherence); ' +
-        'region (band_power, psd, psd_map); reference (coherence); page (events, 1-based, 100 per page; connectivity and coherence, 200 pairs per page). ' +
+        'region (band_power, psd, psd_map); reference (coherence); measure and age (zscores; band, channel and condition also narrow a zscores measure); page (events, 1-based, 100 per page; connectivity, coherence and zscores, 200 per page). ' +
         'Results are bounded: 200 pairs per page, spectra in 1 Hz bins up to 45 Hz, spectrograms in at most 40 time steps. ' +
         `\`analysis\`: an analysis id or a pasted Squiggly analysis link. ${LINKS}`,
       inputSchema: z.object({
@@ -225,12 +228,19 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
         region: z.string().optional(),
         page: z.number().int().min(1).optional(),
         reference: z.enum(['average', 'linked_ears', 'laplacian']).optional().describe('coherence only; default average'),
+        measure: z.string().optional().describe(`zscores only: ${ZSCORE_MEASURE_NAMES.join(', ')}`),
+        age: z.number().min(0).max(120).optional().describe('zscores only: age in years to compare at; default is the age stored for the recording'),
       }),
       annotations: readOnly,
     },
     async ({ analysis, section, ...filter }, extra) =>
       run('get_analysis_detail', extra, idsOf(analysis), async (c) => {
         const input = await loadAnalysis(c.db, c.userId, analysis);
+        if (section === 'zscores') {
+          // readiness and legacy-format errors read the same as in every other section
+          buildDetail(input, 'qc', {});
+          return buildZScores(input, await getActiveNormModel(), await loadSubjectAge(c.db, input.recording.id), filter);
+        }
         const spectrogram = section === 'spectrogram' ? await loadSpectrogram(input, filter.channel, filter.condition) : undefined;
         return buildDetail(input, section, filter, spectrogram);
       }),

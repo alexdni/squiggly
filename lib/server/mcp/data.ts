@@ -315,6 +315,18 @@ export async function loadAnalysis(db: DatabaseClient, userId: string, analysisR
   };
 }
 
+/**
+ * The age stored on an analysis's recording, for the reference-cohort comparison. The caller has
+ * already been checked by loadAnalysis; the value is used server-side and never returned.
+ */
+export async function loadSubjectAge(db: DatabaseClient, recordingId: string): Promise<number | null> {
+  const row = await one<{ subject_age?: number | string | null }>('recordings', db.from('recordings').select('subject_age').eq('id', recordingId).single());
+  const stored = row?.subject_age;
+  if (stored === null || stored === undefined || stored === '') return null;
+  const age = Number(stored);
+  return Number.isFinite(age) ? age : null;
+}
+
 export async function loadProjectSummaries(
   db: DatabaseClient,
   userId: string,

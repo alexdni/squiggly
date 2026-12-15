@@ -30,6 +30,7 @@ export const DETAIL_SECTIONS = [
   'alpha_peak',
   'complexity',
   'microstates',
+  'zscores',
   'psd',
   'psd_map',
   'spectrogram',
@@ -84,6 +85,9 @@ export function buildDetail(input: AnalysisInput, section: DetailSection, filter
       return complexity(results, filter);
     case 'microstates':
       return microstates(results, filter);
+    case 'zscores':
+      // needs the reference model and the recording's age, which the tool handler loads (see zscores.ts)
+      throw new McpUserError('The zscores section is not available here.');
     case 'psd':
       return psd(results, filter);
     case 'psd_map':
@@ -355,6 +359,7 @@ function microstates(results: AnalysisResults, f: DetailFilter) {
     method:
       'Fixed template maps A-D (derived from the healthy reference cohort, 19 channels) fitted to field-strength peaks of the 2-20 Hz, average-referenced, cleaned signal; polarity ignored.',
     units: { duration_ms: 'ms', occurrence_per_s: 'per second', coverage: 'share of analysed time, 0-1', variance_explained: '0-1' },
+    zscores: "For these numbers against healthy adults of the same age, call section 'zscores' with measure 'microstates'.",
     conditions,
   };
 }
