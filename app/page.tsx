@@ -12,7 +12,7 @@ export default function Home() {
           EEG Assessment Platform
         </p>
         <p className="text-lg text-gray-800 max-w-2xl mx-auto">
-          Rapid, transparent, open-source analysis of 19-channel EEG recordings
+          Rapid, transparent, open-source analysis of 19-channel EEG recordings, with age-matched z-scores against an open reference cohort
         </p>
 
         <div className="flex gap-4 justify-center mt-8">
@@ -23,7 +23,7 @@ export default function Home() {
             Get Started
           </Link>
           <a
-            href="https://github.com/alexdni/squiggly"
+            href="https://alexni.ai/squiggly/"
             target="_blank"
             rel="noopener noreferrer"
             className="bg-white border-2 border-neuro-primary text-neuro-primary px-8 py-3 rounded-lg text-lg font-medium hover:bg-neuro-light transition-colors shadow-lg"
@@ -37,14 +37,35 @@ export default function Home() {
             <div className="text-3xl mb-3">🧠</div>
             <h3 className="font-semibold text-neuro-dark mb-2">Multi-Domain Analysis</h3>
             <p className="text-sm text-gray-800">
-              Power, coherence, complexity, and asymmetry metrics
+              Band power, coherence, connectivity, microstates, complexity and asymmetry
             </p>
           </div>
           <div className="bg-white p-6 rounded-lg shadow-md">
             <div className="text-3xl mb-3">📊</div>
             <h3 className="font-semibold text-neuro-dark mb-2">Interactive Visualizations</h3>
             <p className="text-sm text-gray-800">
-              Topomaps, spectrograms, and coherence matrices
+              Brain maps by band or 1 Hz bin, z-score maps, coherence maps and a full EEG viewer
+            </p>
+          </div>
+          <div className="bg-white p-6 rounded-lg shadow-md">
+            <div className="text-3xl mb-3">📈</div>
+            <h3 className="font-semibold text-neuro-dark mb-2">Reference Cohort Z-Scores</h3>
+            <p className="text-sm text-gray-800">
+              Compare with about 870 healthy adults of the same age, from open datasets
+            </p>
+          </div>
+          <div className="bg-white p-6 rounded-lg shadow-md">
+            <div className="text-3xl mb-3">🧹</div>
+            <h3 className="font-semibold text-neuro-dark mb-2">Automatic Artifact Cleaning</h3>
+            <p className="text-sm text-gray-800">
+              GEDAI denoising or ASR + ICA, with the cleaned signal shown beside the original
+            </p>
+          </div>
+          <div className="bg-white p-6 rounded-lg shadow-md">
+            <div className="text-3xl mb-3">🤖</div>
+            <h3 className="font-semibold text-neuro-dark mb-2">AI Assistant Access</h3>
+            <p className="text-sm text-gray-800">
+              Connect Claude or ChatGPT to read your analyses through a read-only MCP server
             </p>
           </div>
           <div className="bg-white p-6 rounded-lg shadow-md">

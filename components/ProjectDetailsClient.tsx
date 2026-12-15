@@ -547,9 +547,14 @@ export default function ProjectDetailsClient({
                         />
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-medium text-gray-900">
+                        <button
+                          type="button"
+                          className="text-sm font-medium text-left text-neuro-primary hover:text-neuro-accent hover:underline"
+                          title="View analysis"
+                          onClick={() => handleViewAnalysis(recording.id)}
+                        >
                           {recording.filename}
-                        </div>
+                        </button>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm text-gray-800">

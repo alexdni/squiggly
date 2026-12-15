@@ -1,6 +1,6 @@
 # Squiggly - EEG Assessment Platform
 
-Rapid, transparent, open-source tool for analyzing 19-channel EEG recordings with support for Eyes-Open (EO) and Eyes-Closed (EC) conditions.
+Rapid, transparent, open-source tool for analyzing 19-channel EEG recordings with support for Eyes-Open (EO) and Eyes-Closed (EC) conditions: automatic artifact cleaning (GEDAI or ASR + ICA), band power brain maps, coherence and connectivity, microstates, and age-matched z-scores against an open reference cohort of healthy adults.
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Docker](https://img.shields.io/badge/docker-ready-brightgreen.svg)
@@ -45,11 +45,27 @@ Rapid, transparent, open-source tool for analyzing 19-channel EEG recordings wit
 |--------|---------|
 | **Power Spectral** | Absolute & relative band power (Delta, Theta, Alpha1, Alpha2, SMR, Beta2, HiBeta, LowGamma) |
 | **Connectivity** | Weighted Phase-Lag Index (wPLI), network graph metrics |
+| **Coherence** | Magnitude-squared coherence per channel pair and band, on average, linked-ears or Laplacian reference |
 | **Network Metrics** | Global efficiency, clustering coefficient, small-worldness, interhemispheric connectivity |
 | **Complexity** | Lempel-Ziv Complexity (LZC) per channel with normalization |
 | **Asymmetry** | Frontal Alpha Asymmetry (FAA), Power Asymmetry Index (PAI) |
 | **Band Ratios** | Theta/Beta, Alpha/Theta (frontal and posterior averages) |
 | **Alpha Peak** | Individual Alpha Frequency (IAF) per channel |
+| **Microstates** | Duration, occurrence and coverage of four fixed template maps (A-D) per condition |
+| **Reference comparison** | Age-matched z-scores for band power (bands or 1 Hz bins), coherence, microstates and the other measures |
+
+### Reference Cohort Comparison (z-scores)
+Set the age of the person recorded and the analysis is compared with healthy adults of the same age:
+- **Z-score brain maps** for absolute and relative band power, by frequency band or in 1 Hz bins, on a fixed -3 to +3 scale
+- **Coherence z-scores**: the electrode pairs whose coherence differs from the cohort, with an adjustable threshold
+- **Microstate z-scores** for duration, occurrence and coverage of each map
+- The cohort is about 870 healthy adults aged 18 to 80 from four openly licensed datasets, all cleaned and analysed by Squiggly's own pipeline: [MPI Leipzig LEMON](https://doi.org/10.1038/sdata.2018.308), [OpenNeuro ds004148](https://doi.org/10.1038/s41597-022-01607-9), [OpenNeuro ds004504](https://doi.org/10.3390/data8060095) (healthy controls only) and the [Dortmund Vital Study, ds005385](https://doi.org/10.1038/s41597-024-03797-w). The page lists the sources and the files used.
+- The comparison is provided as is, with no warranty. The cohort was recorded on research amplifiers and caps; a different amplifier, cap, reference or recording setup shifts the values, absolute power most of all, so z-scores can differ from those of other normative databases. Scripts that rebuild the model are in `scripts/norms/`.
+
+### Microstates
+- Each moment of the cleaned recording (2-20 Hz, average reference) is matched to the closest of four fixed maps derived from the reference cohort
+- Duration, occurrence and coverage per map and condition, with the variance the maps explain
+- Needs all 19 channels of the 10-20 system and at least 60 s of clean data; the section explains what the numbers mean and how to use them
 
 ### Heuristic Risk Assessment
 Pattern flagging based on within-subject thresholds:
@@ -61,7 +77,9 @@ Pattern flagging based on within-subject thresholds:
 
 ### Interactive Visualizations
 Rendered in the browser from the analysis results:
-- Topomaps per band and condition
+- Topomaps per band and condition, or in 1 Hz bins from 1 to 45 Hz
+- Z-score topomaps and coherence z-score maps against the reference cohort
+- Microstate template maps
 - Spectrograms for key channels (Fp1, Fz, Cz, Pz, O1)
 - Brain connectivity graphs (wPLI-based)
 - Network metrics summary charts
@@ -458,6 +476,7 @@ Assign EO1 / EC / EO2 / TASK roles to four recordings in a project (auto-detecte
 
 - ⚠️ NOT for medical use or clinical decision-making
 - ⚠️ Risk flags are heuristic-based, not clinically validated
+- ⚠️ Reference-cohort z-scores are provided as is, without warranty, and depend on the amplifier and recording setup
 - ⚠️ Results should be interpreted by qualified professionals only
 - ⚠️ Not HIPAA compliant - do not upload identifiable health data
 

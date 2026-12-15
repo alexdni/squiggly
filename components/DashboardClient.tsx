@@ -206,16 +206,16 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
             Welcome to Squiggly
           </h2>
           <p className={`text-lg mb-6 ${BODY}`}>
-            An open-source EEG assessment platform for analyzing 19-channel EEG recordings
+            An open-source EEG assessment platform for analyzing 19-channel EEG recordings, now with age-matched z-scores and microstates
           </p>
 
           {/* How it works */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
             {[
               ['📁', '1. Create Project', 'Organize your EEG recordings'],
-              ['⬆️', '2. Upload EDF', '19-channel EEG files'],
-              ['🧠', '3. Analyze', 'Automated signal processing'],
-              ['📊', '4. Review', 'Interactive visualizations'],
+              ['⬆️', '2. Upload', 'EDF, BDF or CSV, 19 channels'],
+              ['🧠', '3. Analyze', 'Automatic cleaning and analysis'],
+              ['📊', '4. Review', 'Brain maps, z-scores and the EEG viewer'],
             ].map(([icon, title, text]) => (
               <div key={title} className="text-center p-4 bg-neuro-light dark:bg-night-800 rounded-lg">
                 <div className="text-3xl mb-2" aria-hidden="true">{icon}</div>
@@ -228,9 +228,12 @@ export default function DashboardClient({ user, isAdmin }: DashboardClientProps)
           {/* Features */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {[
-              ['Band Power Analysis', 'Delta, theta, alpha, beta, gamma bands'],
-              ['Coherence & Connectivity', 'Inter-hemispheric coherence analysis'],
-              ['Asymmetry & Ratios', 'Hemispheric asymmetry indices'],
+              ['Band Power Brain Maps', 'Absolute and relative power, by band or in 1 Hz bins'],
+              ['Reference Cohort Z-Scores', 'Compared with healthy adults of the same age; set the age on an analysis'],
+              ['Coherence & Connectivity', 'Coherence with z-scores, wPLI and network metrics'],
+              ['Microstates', 'Duration, occurrence and coverage of maps A to D'],
+              ['Artifact Cleaning & EEG Viewer', 'GEDAI or ASR + ICA, with cleaned and original traces'],
+              ['Asymmetry, Ratios & More', 'Asymmetry, band ratios, alpha peak and complexity'],
             ].map(([title, text]) => (
               <div key={title} className="p-3 border border-gray-200 rounded-lg">
                 <h4 className={`font-semibold mb-1 ${HEADING}`}>{title}</h4>

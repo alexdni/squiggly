@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     default: "Squiggly · EEG Assessment Platform",
     template: "%s · Squiggly",
   },
-  description: "Rapid, transparent, open-source EEG analysis platform for 19-channel recordings",
+  description: "Open-source EEG analysis for 19-channel recordings: artifact cleaning, brain maps, coherence, microstates and age-matched z-scores against an open reference cohort",
   applicationName: "Squiggly",
 };
 

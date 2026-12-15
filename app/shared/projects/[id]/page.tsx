@@ -87,7 +87,15 @@ export default async function SharedProjectPage(props: { params: Promise<{ id: s
                 <tbody className="divide-y divide-gray-200">
                   {sessions.map((s) => (
                     <tr key={s.recording_id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 text-sm font-medium text-gray-900 break-all">{s.filename}</td>
+                      <td className="px-6 py-4 text-sm font-medium text-gray-900 break-all">
+                        {s.analysis ? (
+                          <Link href={`/analyses/${s.analysis.id}`} className="text-neuro-primary hover:text-neuro-accent hover:underline" title="View analysis">
+                            {s.filename}
+                          </Link>
+                        ) : (
+                          s.filename
+                        )}
+                      </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{formatDuration(s.duration_seconds)}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">
                         {s.analysis ? (STATUS_TEXT[s.analysis.status] ?? s.analysis.status) : 'Not analysed yet'}
