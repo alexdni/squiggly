@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # A pull request from a fork gets no secrets, so the private analysis engine cannot be
+    # installed there. Those are skipped, not failed; a maintainer runs them from a branch here.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # No dependency cache on purpose: this repository is public and the engine package is
+      # private. A cache holding its tarball could be restored by a workflow run from a fork.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: sh scripts/vercel-install.sh
+        env:
+          # read:packages token for @divergentneuro on GitHub Packages (repository secret)
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Test
+        run: npm test
+
+      # Built as the Docker image builds it (local auth, no Supabase settings). Ends with
+      # scripts/check-client-bundle.mjs, which fails if the engine reaches a browser bundle.
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_AUTH_MODE: local
