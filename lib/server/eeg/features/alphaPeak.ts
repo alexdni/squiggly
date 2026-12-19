@@ -11,21 +11,51 @@ export interface AlphaPeakOptions {
    * the code intended. Kept for parity testing only.
    */
   legacyChannelMixing?: boolean;
+  /**
+   * 'python' is the estimator ported from the Python worker: the largest residual above a 3-40 Hz
+   * line inside 8-12 Hz, wherever it falls. It answers 12.00 Hz for a peak above 12 Hz and for a
+   * channel with no peak at all (the rising edge of the window), so it is kept for the parity
+   * tests only. The default is `ALPHA_PEAK` below.
+   */
+  estimator?: 'peak' | 'python';
 }
 
 /**
- * Individual alpha frequency per channel after removing a 1/f fit. Port of
- * FeatureExtractor.compute_alpha_peak:
+ * The default estimator. The alpha peak is searched for over 7-14 Hz, since a slowed posterior
+ * rhythm sits below 8 Hz and a fast one above 12. A channel has a peak only when the spectrum,
+ * smoothed over 1 Hz, rises above the aperiodic background at a local maximum inside that range:
+ * a spectrum that is still climbing at the edge of the range has its peak elsewhere.
+ */
+export const ALPHA_PEAK = {
+  fmin: 7,
+  fmax: 14,
+  /** the background line is fitted outside the range a peak can be in */
+  fitExclude: [6, 15] as const,
+  smoothHz: 1,
+  /** peak over background, log10: 0.15 is about 1.4 times the background */
+  minRatioLog: 0.15,
+  /** height above the higher of the two troughs either side, log10 */
+  minProminenceLog: 0.06,
+  /** how far past the range the troughs are looked for */
+  marginHz: 1.5,
+};
+
+const NO_PEAK = { peak_frequency: 0.0, peak_power: 0.0 };
+
+/**
+ * Individual alpha frequency per channel after removing a 1/f fit.
  *  - epochs concatenated per channel, Welch with nperseg = max(min(10 s, total), 2 s), 50% overlap
- *  - least-squares line in log10-log10 space over 3-40 Hz (PSD + 1e-10)
- *  - peak of (PSD - fitted background) within 8-12 Hz; peak_power is the uncorrected PSD there
- *  - { 0, 0 } when no residual in 8-12 Hz is positive
+ *  - least-squares line in log10-log10 space over 3-40 Hz (PSD + 1e-10), leaving out 6-15 Hz
+ *  - the peak is the largest smoothed residual in 7-14 Hz that passes `ALPHA_PEAK`;
+ *    peak_power is the unsmoothed PSD there
+ *  - { 0, 0 } when the channel has no alpha peak
  */
 export function computeAlphaPeak(set: EpochSet, opts: AlphaPeakOptions = {}): AlphaPeak {
   const nTimes = epochLength(set);
   const nEp = set.epochs.length;
   const nCh = set.channels.length;
   const total = nEp * nTimes;
+  const python = opts.estimator === 'python';
 
   let nperseg = Math.min(Math.trunc(set.sfreq / 0.1), total);
   nperseg = Math.max(nperseg, Math.trunc(2 * set.sfreq));
@@ -38,7 +68,8 @@ export function computeAlphaPeak(set: EpochSet, opts: AlphaPeakOptions = {}): Al
   const fitIdx: number[] = [];
   const alphaIdx: number[] = [];
   for (let k = 0; k < freqs.length; k++) {
-    if (freqs[k] >= 3 && freqs[k] <= 40) fitIdx.push(k);
+    const inFit = freqs[k] >= 3 && freqs[k] <= 40;
+    if (inFit && (python || freqs[k] < ALPHA_PEAK.fitExclude[0] || freqs[k] > ALPHA_PEAK.fitExclude[1])) fitIdx.push(k);
     if (freqs[k] >= 8 && freqs[k] <= 12) alphaIdx.push(k);
   }
   const logFit = fitIdx.map((k) => Math.log10(freqs[k]));
@@ -63,8 +94,16 @@ export function computeAlphaPeak(set: EpochSet, opts: AlphaPeakOptions = {}): Al
       logFit,
       fitIdx.map((k) => Math.log10(psd[k] + 1e-10))
     );
-    if (!fit || alphaIdx.length === 0) {
-      out[ch] = { peak_frequency: 0.0, peak_power: 0.0 };
+    if (!fit) {
+      out[ch] = { ...NO_PEAK };
+      continue;
+    }
+    if (!python) {
+      out[ch] = findPeak(freqs, psd, fit);
+      continue;
+    }
+    if (alphaIdx.length === 0) {
+      out[ch] = { ...NO_PEAK };
       continue;
     }
     let best = -1;
@@ -81,12 +120,56 @@ export function computeAlphaPeak(set: EpochSet, opts: AlphaPeakOptions = {}): Al
       }
     }
     if (!anyPositive) {
-      out[ch] = { peak_frequency: 0.0, peak_power: 0.0 };
+      out[ch] = { ...NO_PEAK };
       continue;
     }
     out[ch] = { peak_frequency: freqs[alphaIdx[best]], peak_power: psd[alphaIdx[best]] };
   }
   return out;
+}
+
+/** The alpha peak of one spectrum by the `ALPHA_PEAK` rules, or the no-peak value. */
+export function findPeak(
+  freqs: ArrayLike<number>,
+  psd: ArrayLike<number>,
+  fit: { slope: number; intercept: number }
+): { peak_frequency: number; peak_power: number } {
+  const P = ALPHA_PEAK;
+  const df = freqs[1] - freqs[0];
+  if (!(df > 0)) return { ...NO_PEAK };
+  const half = Math.max(0, Math.floor(P.smoothHz / df / 2));
+  // smoothed log10 residual over the search range and a margin either side
+  const lo = P.fmin - P.marginHz;
+  const hi = P.fmax + P.marginHz;
+  const ks: number[] = [];
+  const res: number[] = [];
+  for (let k = 0; k < freqs.length; k++) {
+    if (freqs[k] < lo || freqs[k] > hi) continue;
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, k - half); j <= Math.min(freqs.length - 1, k + half); j++) {
+      sum += psd[j];
+      n++;
+    }
+    ks.push(k);
+    res.push(Math.log10(sum / n + 1e-10) - (fit.slope * Math.log10(freqs[k]) + fit.intercept));
+  }
+  let best = -1;
+  for (let i = 0; i < ks.length; i++) {
+    const f = freqs[ks[i]];
+    if (f < P.fmin || f > P.fmax) continue;
+    if (best < 0 || res[i] > res[best]) best = i;
+  }
+  if (best < 0 || res[best] < P.minRatioLog) return { ...NO_PEAK };
+  // a local maximum: the residual falls away on both sides, the margin included
+  if (best === 0 || best === ks.length - 1 || res[best - 1] > res[best] || res[best + 1] > res[best]) return { ...NO_PEAK };
+  let leftMin = res[best];
+  for (let i = best; i >= 0; i--) leftMin = Math.min(leftMin, res[i]);
+  let rightMin = res[best];
+  for (let i = best; i < ks.length; i++) rightMin = Math.min(rightMin, res[i]);
+  if (res[best] - Math.max(leftMin, rightMin) < P.minProminenceLog) return { ...NO_PEAK };
+  const k = ks[best];
+  return { peak_frequency: Math.round(freqs[k] * 100) / 100, peak_power: psd[k] };
 }
 
 /** Ordinary least squares y = slope*x + intercept (numpy.polyfit deg=1); null if degenerate. */

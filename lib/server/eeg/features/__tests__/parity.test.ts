@@ -135,11 +135,11 @@ describe.each(CONDS)('%s condition', (cond) => {
   });
 
   it('peak alpha frequency (legacy channel-mixing variant equals Python output)', () => {
-    checkAlphaPeak(computeAlphaPeak(cond === 'eo' ? eo : ec, { legacyChannelMixing: true }), pyF.alpha_peak[cond]!, '');
+    checkAlphaPeak(computeAlphaPeak(cond === 'eo' ? eo : ec, { legacyChannelMixing: true, estimator: 'python' }), pyF.alpha_peak[cond]!, '');
   });
 
   it('peak alpha frequency (default, per-channel) equals Python run on per-channel concatenation', () => {
-    checkAlphaPeak(ts.alpha_peak[cond]!, py.alpha_peak_fixed[cond] as AlphaPeak, '.fixed');
+    checkAlphaPeak(computeAlphaPeak(cond === 'eo' ? eo : ec, { estimator: 'python' }), py.alpha_peak_fixed[cond] as AlphaPeak, '.fixed');
   });
 
   it('wPLI by method (CSD and Hilbert) per pair', () => {
@@ -207,7 +207,7 @@ describe('channel subset (missing Fz, T8, O2), EC only, 8 epochs', () => {
     checkBandPower(out.band_power.ec!, exp.band_power.ec!, '.subset');
     checkConnectivity(out.connectivity.ec!, exp.connectivity.ec!, '.subset');
     checkLzc(out.lzc.ec!, exp.lzc.ec!, '.subset');
-    checkAlphaPeak(computeAlphaPeak(set, { legacyChannelMixing: true }), exp.alpha_peak.ec!, '.subset');
+    checkAlphaPeak(computeAlphaPeak(set, { legacyChannelMixing: true, estimator: 'python' }), exp.alpha_peak.ec!, '.subset');
     expect(out.band_ratios).toEqual(expect.any(Object));
     expect(out.risk_patterns).toEqual(exp.risk_patterns);
     expect(Object.keys(out.asymmetry)).toEqual(Object.keys(exp.asymmetry));
