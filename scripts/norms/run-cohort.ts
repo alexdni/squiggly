@@ -2,7 +2,11 @@
 // the app runs on an upload, with the default preprocessing, one condition per run. Writes one
 // gzipped results JSON per recording and condition.
 //
-//   node scripts/norms/build.mjs && node .norms/run-cohort.mjs <manifest.jsonl> <outDir> [shard/of]
+//   node scripts/norms/build.mjs && node .norms/run-cohort.mjs <manifest.jsonl> <outDir> [shard/of] [linked_ears]
+//
+// With `linked_ears` the recordings (from convert19.py --le) are declared as recorded on linked
+// ears and analysed on that reference, as an upload on linked ears is: the detectors, microstates
+// and the main coherence family still run on the average reference inside the pipeline.
 //
 // A recording whose condition is split into blocks (LEMON alternates eyes open and closed) is
 // analysed over the span of those blocks with the stretches between them marked as artifact, so
@@ -28,9 +32,11 @@ interface ManifestRow {
   error?: string;
 }
 
+type CohortReference = 'average' | 'linked_ears';
+
 const TIMEOUT_MS = 4 * 60 * 1000;
 
-function analyse(row: ManifestRow, cond: Condition, out: string): string {
+function analyse(row: ManifestRow, cond: Condition, out: string, reference: CohortReference): string {
   const blocks = row.segments[cond]!;
   const start = blocks[0][0];
   const end = blocks[blocks.length - 1][1];
@@ -40,12 +46,13 @@ function analyse(row: ManifestRow, cond: Condition, out: string): string {
       bytes: new Uint8Array(readFileSync(row.file)),
       format: 'edf',
       segments: { [cond]: { start, end } },
-      preprocessing: { line_freq: row.line_freq },
+      preprocessing: reference === 'linked_ears' ? { line_freq: row.line_freq, recorded_reference: 'LE', reference: 'linked_ears' } : { line_freq: row.line_freq },
       manualArtifacts: gaps,
       engine: engineId(),
     },
     (stage) => process.stderr.write(`stage ${stage}\n`)
   );
+  if ((results.reference?.applied ?? 'average') !== reference) throw new Error(`analysed on ${results.reference?.applied}, not ${reference}`);
   const r = results as Record<string, unknown>;
   delete r.spectrograms;
   // Only the slowing events are kept: the pattern calibration counts them per side
@@ -57,10 +64,11 @@ function analyse(row: ManifestRow, cond: Condition, out: string): string {
 }
 
 if (process.argv[2] === '--one') {
-  const { row, cond, out } = JSON.parse(process.argv[3]) as { row: ManifestRow; cond: Condition; out: string };
-  console.log(analyse(row, cond, out));
+  const { row, cond, out, reference } = JSON.parse(process.argv[3]) as { row: ManifestRow; cond: Condition; out: string; reference: CohortReference };
+  console.log(analyse(row, cond, out, reference));
 } else {
-  const [manifestPath, outDir, shard = '0/1'] = process.argv.slice(2);
+  const [manifestPath, outDir, shard = '0/1', referenceArg = 'average'] = process.argv.slice(2);
+  const reference: CohortReference = referenceArg === 'linked_ears' ? 'linked_ears' : 'average';
   const [k, n] = shard.split('/').map(Number);
   mkdirSync(outDir, { recursive: true });
   const rows = readFileSync(manifestPath, 'utf8')
@@ -78,7 +86,7 @@ if (process.argv[2] === '--one') {
       const errOut = path.join(outDir, `${row.id}.${cond}.error.txt`);
       if (existsSync(out) || existsSync(errOut)) continue;
       const t0 = Date.now();
-      const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--one', JSON.stringify({ row, cond, out })], {
+      const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--one', JSON.stringify({ row, cond, out, reference })], {
         encoding: 'utf8',
         timeout: TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,

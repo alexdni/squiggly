@@ -45,9 +45,9 @@ export function buildSessionPatterns(
       // The comparison names the age it could not use. A stored age is client data and stays in
       // Squiggly, so its reason is given without the number.
       if (comparison.age === null && askedAge === null && stored !== null && model) {
-        comparison.reason = `The age stored for this recording is outside the cohort's range (${model.age_min} to ${model.age_max}); pass \`age\` to compare at another age.`;
+        comparison.reason = `The age stored for this recording is outside the cohort's range (${comparison.model?.age_min ?? model.age_min} to ${comparison.model?.age_max ?? model.age_max}); pass \`age\` to compare at another age.`;
       } else if (comparison.age === null && askedAge === null && model) {
-        comparison.reason = `No age is stored for this recording. Pass \`age\` (the cohort covers ${model.age_min} to ${model.age_max}), or set the age on the analysis page in Squiggly.`;
+        comparison.reason = `No age is stored for this recording. Pass \`age\` (the cohort covers ${comparison.model?.age_min ?? model.age_min} to ${comparison.model?.age_max ?? model.age_max}), or set the age on the analysis page in Squiggly.`;
       }
       source = { results: part.results, comparison, reviews: parseEventReviews((part.config as { event_reviews?: unknown } | null)?.event_reviews) };
       compared.set(part, source);

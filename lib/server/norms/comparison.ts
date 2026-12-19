@@ -6,7 +6,7 @@ import { COHERENCE_TYPICAL_MIN_EPOCHS, type ComparedFeature, type ReferenceCompa
 import { detectPatterns } from '@/lib/patterns/detect';
 import type { PatternsBlock } from '@/lib/patterns/types';
 import { awakeNormFeatures, comparabilityIssue, normFeatures } from './features';
-import { compare, expectedAt, Z_P95, type NormModel } from './model';
+import { compare, expectedAt, normsFor, Z_P95, type NormModel } from './model';
 
 const sig = (v: number) => Number(v.toPrecision(4));
 
@@ -50,7 +50,8 @@ export function buildPatterns(model: NormModel | null, sources: Partial<Record<C
     const compared = comparison.conditions[c];
     if (compared && !compared.issue) features[c] = compared.features;
     reason ??= compared?.issue ?? comparison.reason ?? (comparison.available ? undefined : 'No reference cohort is installed on this server.');
-    const fits = model?.conditions[c]?.features;
+    // each condition is scored against the cohort on its own analysis's reference
+    const fits = (model && normsFor(model, results.reference?.applied))?.conditions[c]?.features;
     if (fits && age !== null && features[c]) {
       const scored: Record<string, ComparedFeature> = {};
       for (const [key, value] of Object.entries(awakeNormFeatures(results, c))) {
@@ -81,7 +82,7 @@ export function buildPatterns(model: NormModel | null, sources: Partial<Record<C
     results: results ?? ({ band_power: { eo: null, ec: null } } as AnalysisResults),
     features,
     awake,
-    calibration: model?.patterns ?? null,
+    calibration: (model && first && normsFor(model, first.reference?.applied))?.patterns ?? null,
     model: model?.version ?? null,
     reviews: Object.assign({}, ...present.map((c) => sources[c]!.reviews ?? {})),
     noScoresReason: Object.keys(features).length ? undefined : reason,
@@ -90,15 +91,20 @@ export function buildPatterns(model: NormModel | null, sources: Partial<Record<C
 
 /** The comparison alone, without the patterns read from it. */
 export function compareWithCohort(
-  model: NormModel | null,
+  installed: NormModel | null,
   results: AnalysisResults | null,
   askedAge: number | null,
   recordingAge: number | null
 ): ReferenceComparisonResponse {
-  const body: ReferenceComparisonResponse = { available: Boolean(model), age: null, recording_age: recordingAge, notes: [], conditions: {} };
-  if (!model) return body;
+  const body: ReferenceComparisonResponse = { available: Boolean(installed), age: null, recording_age: recordingAge, notes: [], conditions: {} };
+  if (!installed) return body;
+  // The cohort on the reference the analysis was computed on. Without one, the average cohort's
+  // facts are shown and each condition says why there are no scores.
+  const matched = normsFor(installed, results?.reference?.applied);
+  const model = matched ?? installed;
   body.model = {
     version: model.version,
+    reference: model.reference ?? 'average',
     age_min: model.age_min,
     age_max: model.age_max,
     n: { eo: model.conditions.eo?.n, ec: model.conditions.ec?.n },
@@ -120,6 +126,13 @@ export function compareWithCohort(
   }
   body.age = age;
 
+  if (model.reference === 'linked_ears') {
+    const note = (model as { note?: string }).note;
+    body.notes.push(
+      `This analysis is on linked ears and is compared with the linked-ears cohort${note ? `: ${note}` : '.'} Microstates, detected events and the main coherence family are computed on the average reference whatever the analysis reference.`
+    );
+  }
+
   const meta = results.processing_metadata;
   const used = (meta?.config ?? meta?.preprocessing_config ?? {}) as Record<string, unknown>;
   const p = model.preprocessing;
@@ -135,7 +148,7 @@ export function compareWithCohort(
   for (const cond of ['eo', 'ec'] as Condition[]) {
     const fits = model.conditions[cond]?.features;
     if (!fits || !results.band_power?.[cond]) continue;
-    const issue = comparabilityIssue(results, cond);
+    const issue = comparabilityIssue(results, cond, Boolean(matched));
     if (issue) {
       body.conditions[cond] = { issue, features: {} };
       continue;

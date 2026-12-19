@@ -55,6 +55,7 @@ const zText = (z: number) => `${z > 0 ? '+' : ''}${z.toFixed(1)}`;
 const Z_FAMILY: Partial<Record<CoherenceMeasure, string>> = {
   coherence: COHERENCE_FAMILIES.average,
   coherence_laplacian: COHERENCE_FAMILIES.laplacian,
+  coherence_linked_ears: COHERENCE_FAMILIES.linked_ears,
 };
 
 /** z-score of every channel pair in one band, as a matrix over the 10-20 channels; null without any. */
@@ -89,11 +90,12 @@ function CoherenceZ({ measure, reference }: { measure: CoherenceMeasure; referen
     [reference, family]
   );
 
-  if (!family) {
+  if (!family || (measure === 'coherence_linked_ears' && reference.model?.reference !== 'linked_ears')) {
     return (
       <p className="text-sm text-gray-800">
-        The reference cohort has no linked-ears coherence: none of its recordings is on a linked-ears reference. Choose
-        the average reference or the Laplacian to compare with the cohort.
+        Linked-ears coherence is compared with the cohort when the analysis itself is on the linked-ears reference: it
+        is then set against the linked-ears cohort. For this analysis, choose the average reference or the Laplacian
+        to compare with the cohort.
       </p>
     );
   }

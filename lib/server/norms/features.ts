@@ -7,8 +7,8 @@
 // iaf.<ch> (Hz), lzc.<ch>, tbr.<region>, atr.<region>, asym.<name> (the three stored asymmetries),
 // asym.<band>.<left>-<right> and asympsd.<hz>.<left>-<right> (ln right − ln left of the absolute
 // power, for each pair of mirror-image electrodes; negative = larger on the left), net.<band>.<metric>,
-// coh.<band>.<chA>.<chB> and cohlap.<band>.<chA>.<chB> (magnitude-squared coherence on the average
-// reference and on the Laplacian; chA before chB in NORM_CHANNELS order), msdur.<class> (ms),
+// coh.<band>.<chA>.<chB>, cohlap.<band>.<chA>.<chB> and cohle.<band>.<chA>.<chB> (magnitude-squared
+// coherence on the average reference, the Laplacian and, for a linked-ears recording, linked ears; chA before chB in NORM_CHANNELS order), msdur.<class> (ms),
 // msocc.<class> (per second) and mscov.<class> (share of time) for each microstate class.
 
 import { BAND_NAMES, CONNECTIVITY_BAND_NAMES, type AnalysisResults, type Condition } from '@/lib/analysis-results';
@@ -125,6 +125,7 @@ export function normFeatures(results: Results, cond: Condition): Record<string, 
   for (const [family, coherence] of [
     [COHERENCE_FAMILIES.average, conn?.coherence],
     [COHERENCE_FAMILIES.laplacian, conn?.coherence_refs?.laplacian],
+    [COHERENCE_FAMILIES.linked_ears, conn?.coherence_refs?.linked_ears],
   ] as const) {
     if (!coherence?.matrices) continue;
     for (const band of CONNECTIVITY_BAND_NAMES) {
@@ -153,16 +154,21 @@ export function normFeatures(results: Results, cond: Condition): Record<string, 
   return out;
 }
 
-/** Why a recording cannot be compared with the cohort, or null when it can. */
-export function comparabilityIssue(results: Pick<AnalysisResults, 'qc_report' | 'reference' | 'band_power'>, cond: Condition): string | null {
+/**
+ * Why a recording cannot be compared with the cohort, or null when it can. `hasCohort` says
+ * whether the model has a cohort on the reference the analysis was computed on.
+ */
+export function comparabilityIssue(results: Pick<AnalysisResults, 'qc_report' | 'reference' | 'band_power'>, cond: Condition, hasCohort = true): string | null {
   const bp = results.band_power?.[cond];
   if (!bp) return 'No data for this condition.';
   const labels = Object.keys(bp);
   if (labels.length !== NORM_CHANNELS.length || !NORM_CHANNELS.every((ch) => ch in bp)) {
     return 'The reference cohort was analysed on the 19 channels of the 10-20 system; this recording has a different set of channels.';
   }
-  if (results.reference && results.reference.applied !== 'average') {
-    return 'The reference cohort is on the average reference. Re-analyze with the average reference to compare.';
+  if (results.reference && results.reference.applied !== 'average' && (!hasCohort || results.reference.applied !== 'linked_ears')) {
+    return results.reference.applied === 'linked_ears'
+      ? 'The installed reference cohort has no linked-ears version. Re-analyze with the average reference to compare.'
+      : 'The reference cohort exists on the average and linked-ears references. Re-analyze with one of them to compare.';
   }
   return null;
 }

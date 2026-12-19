@@ -6,7 +6,7 @@ import 'server-only';
 import type { Condition } from '@/lib/analysis-results';
 import type { ComparedFeature } from '@/lib/reference-comparison';
 import { buildReferenceComparison } from '@/lib/server/norms/comparison';
-import type { NormModel } from '@/lib/server/norms/model';
+import { normsFor, type NormModel } from '@/lib/server/norms/model';
 import { McpUserError } from './errors';
 import { sig3 } from './num';
 import type { AnalysisInput } from './summary';
@@ -19,6 +19,8 @@ export const ZSCORE_MEASURES = {
   psd_relative: ['psdrel'],
   coherence: ['coh'],
   coherence_laplacian: ['cohlap'],
+  /** only for an analysis on linked ears, against the linked-ears cohort */
+  coherence_linked_ears: ['cohle'],
   alpha_peak: ['iaf'],
   complexity: ['lzc'],
   asymmetry: ['asym', 'asympsd'],
@@ -45,7 +47,7 @@ const TOP_PER_MEASURE = 3;
 const UNUSUAL_Z = 2;
 
 const FEATURE_KEYS =
-  'Feature names: abs|rel.<band>.<channel>; psd|psdrel.<Hz>.<channel> (1 Hz bins); coh|cohlap.<band>.<channelA>.<channelB>; iaf.<channel>; lzc.<channel>; ' +
+  'Feature names: abs|rel.<band>.<channel>; psd|psdrel.<Hz>.<channel> (1 Hz bins); coh|cohlap|cohle.<band>.<channelA>.<channelB> (coherence on the average reference, the Laplacian and linked ears); iaf.<channel>; lzc.<channel>; ' +
   'asym.<name>, asym.<band>.<left>-<right> and asympsd.<hz>.<left>-<right> (ln right minus ln left: negative is larger on the left); tbr|atr.<region>; net.<band>.<metric>; msdur|msocc|mscov.<map> (microstate duration in ms, occurrences per second, share of time).';
 
 const CAVEAT =
@@ -70,15 +72,17 @@ export function buildZScores(input: AnalysisInput, model: NormModel | null, reco
     throw new McpUserError(`Unknown measure "${f.measure}". Valid measures: ${ZSCORE_MEASURE_NAMES.join(', ')}.`);
   }
   if (!model) return { available: false, reason: 'No reference cohort is installed on this Squiggly server.' };
-  const range = { age_min: model.age_min, age_max: model.age_max };
+  // the cohort on the reference this analysis was computed on
+  const cohort = normsFor(model, input.results?.reference?.applied) ?? model;
+  const range = { age_min: cohort.age_min, age_max: cohort.age_max };
   const asked = typeof f.age === 'number' && Number.isFinite(f.age) ? f.age : null;
   const cmp = buildReferenceComparison(model, input.results, asked, recordingAge);
   if (cmp.age === null) {
     const reason =
       asked === null && recordingAge === null
-        ? `No age is stored for this recording. Pass \`age\` (the cohort covers ${model.age_min} to ${model.age_max}), or set the age on the analysis page in Squiggly.`
+        ? `No age is stored for this recording. Pass \`age\` (the cohort covers ${cohort.age_min} to ${cohort.age_max}), or set the age on the analysis page in Squiggly.`
         : asked === null
-          ? `The age stored for this recording is outside the cohort's range (${model.age_min} to ${model.age_max}); there is no comparison.`
+          ? `The age stored for this recording is outside the cohort's range (${cohort.age_min} to ${cohort.age_max}); there is no comparison.`
           : (cmp.reason ?? 'There is no comparison for this age.');
     return { available: false, reason, ...range };
   }
@@ -89,10 +93,11 @@ export function buildZScores(input: AnalysisInput, model: NormModel | null, reco
     compared_at_age: asked !== null ? asked : 'the age stored for this recording (not disclosed here)',
     cohort: {
       model: model.version,
+      reference: cohort.reference ?? 'average',
       ...range,
-      recordings: { eo: model.conditions.eo?.n ?? 0, ec: model.conditions.ec?.n ?? 0 },
+      recordings: { eo: cohort.conditions.eo?.n ?? 0, ec: cohort.conditions.ec?.n ?? 0 },
       // citations only: links and dataset ids stay out of what AI clients see
-      sources: model.datasets.map((d) => d.citation),
+      sources: cohort.datasets.map((d) => d.citation),
     },
     how_to_read:
       'z is standard deviations from healthy adults of this age (0 is the cohort median); p5, p50 and p95 are the cohort percentiles in the value\'s own unit. ' + CAVEAT,

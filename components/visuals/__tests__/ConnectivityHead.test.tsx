@@ -115,11 +115,18 @@ describe('coherence against the reference cohort', () => {
     expect(html).toContain('not a diagnosis');
   });
 
-  it('uses the Laplacian norms for the Laplacian and has none for linked ears', () => {
+  it('uses the Laplacian norms for the Laplacian, and linked-ears norms only for an analysis on linked ears', () => {
     const lap = render({ initialMeasure: 'coherence_laplacian' });
     expect(lap).toContain('F3–F4: z +3.4');
     expect(lap).not.toContain('z +2.6');
-    expect(render({ initialMeasure: 'coherence_linked_ears' })).toContain('no linked-ears coherence');
+    // an average-reference analysis has no linked-ears z-scores: it is told how to get a comparison
+    expect(render({ initialMeasure: 'coherence_linked_ears' })).toContain('when the analysis itself is on the linked-ears reference');
+    const onLinkedEars: ReferenceComparisonResponse = {
+      ...reference,
+      model: { version: 'v5', reference: 'linked_ears', age_min: 18, age_max: 70, n: { ec: 692 }, datasets: [] },
+      conditions: { ec: { features: { 'cohle.alpha.F3.F4': [0.9, 2.9, 0.3, 0.6, 0.85] } } },
+    };
+    expect(render({ initialMeasure: 'coherence_linked_ears', reference: onLinkedEars })).toContain('F3–F4: z +2.9');
   });
 
   it('says why there are no z-scores without an age', () => {

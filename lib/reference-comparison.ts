@@ -7,10 +7,11 @@ import type { PatternsBlock } from '@/lib/patterns/types';
 export type ComparedFeature = [number, number, number, number, number];
 
 /**
- * Feature family of each coherence reference the cohort has: `<family>.<band>.<chA>.<chB>`, chA
- * before chB in 10-20 order. Linked ears is not among them (no cohort recording is on it).
+ * Feature family of each coherence reference: `<family>.<band>.<chA>.<chB>`, chA before chB in
+ * 10-20 order. Linked-ears coherence has z-scores only against the linked-ears cohort, which is
+ * used for analyses computed on linked ears.
  */
-export const COHERENCE_FAMILIES = { average: 'coh', laplacian: 'cohlap' } as const;
+export const COHERENCE_FAMILIES = { average: 'coh', laplacian: 'cohlap', linked_ears: 'cohle' } as const;
 
 /** Cohort recordings have at least this many clean epochs in all but a handful of cases. */
 export const COHERENCE_TYPICAL_MIN_EPOCHS = 60;
@@ -36,6 +37,8 @@ export interface ReferenceComparisonResponse {
   available: boolean;
   model?: {
     version: string;
+    /** the reference of the cohort the analysis was compared with */
+    reference?: 'average' | 'linked_ears';
     age_min: number;
     age_max: number;
     n: Partial<Record<Condition, number>>;

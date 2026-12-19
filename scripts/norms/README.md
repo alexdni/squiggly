@@ -35,6 +35,16 @@ Things to know:
   `.error.txt` beside the results and is skipped on the next run until that file is removed.
 - A new engine version or new preprocessing defaults need a new model version: analyse again
   into a fresh results directory, fit, load, activate.
+- `v5` is `v4` with the cohort on linked ears added (`references.linked_ears` in the model), for
+  analyses computed on that reference. Steps, after the average model is in `$D/model`:
+  `python scripts/norms/convert19.py <dataset> 12 --le` for `ds005385`, `ds004148` and `ds004504`
+  (writes `$D/edf19-le/`: the 19 channels against the mean of TP9 and TP10; ds004504 as recorded,
+  against A1 and A2; LEMON has no mastoid or ear electrode), then
+  `node .norms/run-cohort.mjs $D/edf19-le/<dataset>.manifest.jsonl $D/results-v5-le/<dataset> <shard>/<of> linked_ears`,
+  then `node .norms/fit-norms.mjs $D v5 results-v5-le --reference=linked_ears --manifests=edf19-le`.
+  The fit leaves the average fits untouched, leaves out recordings with a noisy mastoid, and
+  writes `pattern-calibration.linked_ears.json` (copy it to
+  `lib/patterns/cohort-calibration.linked-ears.json`). The `v4` files are in `$D/model-v4`.
 - `v4` is a full re-analysis (`$D/results-v4`): the alpha peak estimator changed and vigilance staging
   was added, both of which the stored `v3` results do not hold. The `v3` files are in `$D/model-v3`.
 - The fit also calibrates the pattern layer (`lib/patterns/calibrate.ts`): its thresholds and the

@@ -279,7 +279,8 @@ export default function ReferenceComparison({ analysisId, recordingId, subject: 
           <>
             {' '}
             ({model.n.ec ?? 0} eyes-closed and {model.n.eo ?? 0} eyes-open recordings, ages {model.age_min} to {model.age_max}, from{' '}
-            {model.datasets.length} public datasets analysed with this same pipeline)
+            {model.datasets.length} public datasets analysed with this same pipeline
+            {model.reference === 'linked_ears' ? ', on the linked-ears reference like this analysis' : ''})
           </>
         ) : null}
         . A z-score counts standard deviations from the cohort&apos;s expected value at that age. For research and education; it

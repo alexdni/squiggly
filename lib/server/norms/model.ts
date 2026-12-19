@@ -33,6 +33,23 @@ export interface NormDataset {
   age_max: number;
 }
 
+/** The references a cohort exists on. Every model has the average reference; linked ears is optional. */
+export type NormReference = 'average' | 'linked_ears';
+
+/**
+ * The cohort on another reference than the average: its own fits, pattern calibration, datasets
+ * and age range, because not every dataset can be put on every reference.
+ */
+export interface NormReferenceModel {
+  /** how the cohort recordings were brought to this reference */
+  note: string;
+  age_min: number;
+  age_max: number;
+  datasets: NormDataset[];
+  conditions: Partial<Record<Condition, { n: number; features: Record<string, FeatureFit> }>>;
+  patterns?: PatternCalibration;
+}
+
 export interface NormModel {
   version: string;
   created_at: string;
@@ -45,6 +62,22 @@ export interface NormModel {
   conditions: Partial<Record<Condition, { n: number; features: Record<string, FeatureFit> }>>;
   /** how the pattern layer's scores are distributed in this cohort; absent on models fitted before it */
   patterns?: PatternCalibration;
+  /** the cohort on other references; absent on models fitted before there was one */
+  references?: Partial<Record<Exclude<NormReference, 'average'>, NormReferenceModel>>;
+  /** set on the view `normsFor` returns: the reference these fits are on */
+  reference?: NormReference;
+}
+
+/**
+ * The model as one analysis reads it: the fits, calibration, datasets and age range of the cohort
+ * on the reference the analysis was computed on. Null when the model has no cohort on it.
+ */
+export function normsFor(model: NormModel, applied: string | undefined): NormModel | null {
+  // analyses from before the reference was recorded are average-referenced
+  if (!applied || applied === 'average') return { ...model, reference: 'average' };
+  const other = applied === 'linked_ears' ? model.references?.linked_ears : undefined;
+  if (!other) return null;
+  return { ...model, ...other, preprocessing: { ...model.preprocessing }, reference: 'linked_ears' };
 }
 
 export type Transform = 'log10' | 'logit' | 'identity';
@@ -64,6 +97,7 @@ const TRANSFORMS: Record<string, Transform> = {
   net: 'identity',
   coh: 'logit',
   cohlap: 'logit',
+  cohle: 'logit',
   msdur: 'log10',
   msocc: 'log10',
   mscov: 'logit',

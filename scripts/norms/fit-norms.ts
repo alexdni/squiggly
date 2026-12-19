@@ -12,6 +12,12 @@
 // the random-effects mean of the site intercepts, and the SD used for z-scores is
 // sqrt(within-site² + between-site²).
 //
+// With --reference=linked_ears --manifests=edf19-le the cohort on linked ears (convert19.py --le,
+// run-cohort.mjs ... linked_ears) is fitted the same way and added to the model already in
+// <dataDir>/model as `references.linked_ears`, under the new version: the average-reference fits
+// are kept as they are. A recording whose mastoid signal is far larger than the scalp channels is
+// left out, since the reference is in every channel.
+//
 // The pattern layer is then calibrated on the same recordings (lib/patterns/calibrate.ts): the
 // model carries its thresholds and the share of the cohort each pattern fires in.
 
@@ -28,7 +34,19 @@ import { PATTERN_CONFIG } from '@/lib/patterns/config';
 import type { ComparedFeature } from '@/lib/reference-comparison';
 import { DEFAULT_PREPROCESSING_CONFIG } from '@/lib/constants';
 
-const [dataDir, version = 'v1', resultsDir = 'results'] = process.argv.slice(2);
+const [dataDir, version = 'v1', resultsDir = 'results'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const flag = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
+const reference = flag('reference') === 'linked_ears' ? 'linked_ears' : 'average';
+const manifestsDir = flag('manifests') ?? 'edf19';
+/** A mastoid this many times the median scalp channel (1-40 Hz), or the two differing by as much, is a bad reference. */
+const MASTOID_MAX = 2.5;
+const LINKED_EARS_NOTE =
+  'cohort recordings with mastoid electrodes were re-referenced to the mean of TP9 and TP10 (linked mastoids, which stand in for linked ears), and one dataset was recorded against the two ears. The dataset without a mastoid or ear electrode is not part of it.';
+const LINKED_EARS_FILES: Record<string, string> = {
+  ds004148: ' For the linked-ears cohort: re-referenced to the mean of TP9 and TP10.',
+  ds005385: ' For the linked-ears cohort: re-referenced to the mean of TP9 and TP10.',
+  ds004504: ' For the linked-ears cohort: used on the reference it was recorded on (A1 and A2).',
+};
 const MIN_EPOCHS = 30; // 60 s of clean 2 s epochs
 const AGE_MIN = 18;
 const AGE_MAX = 80;
@@ -74,6 +92,7 @@ const DATASETS: Record<string, Omit<NormDataset, 'n' | 'age_min' | 'age_max'>> =
 
 interface ManifestRow {
   id: string; dataset: string; subject: string; session: string | null; error?: string;
+  mastoid?: { tp9: number; tp10: number; difference: number };
   age: number; age_low: number; age_high: number; sex: string | null; group: string; note: string;
   recorded_reference: string; duration: number; clipped: number;
   segments: Partial<Record<Condition, [number, number][]>>;
@@ -94,7 +113,7 @@ const recordings: CohortRecording[] = [];
 const patternContext = new Map<string, { results: AnalysisResults; awake: Record<string, number> }>();
 let engine = 'unknown';
 for (const ds of Object.keys(DATASETS)) {
-  const manifest = path.join(dataDir, 'edf19', `${ds}.manifest.jsonl`);
+  const manifest = path.join(dataDir, manifestsDir, `${ds}.manifest.jsonl`);
   if (!existsSync(manifest)) continue;
   for (const line of readFileSync(manifest, 'utf8').split('\n').filter(Boolean)) {
     const row = JSON.parse(line) as ManifestRow;
@@ -124,6 +143,7 @@ for (const ds of Object.keys(DATASETS)) {
         row.group !== 'control' ? `clinical group: ${row.group}`
         : diagnosed ? `screening interview: ${row.note.trim()}`
         : !firstSession ? 'repeat session'
+        : row.mastoid && Math.max(row.mastoid.tp9, row.mastoid.tp10, row.mastoid.difference) > MASTOID_MAX ? 'noisy mastoid electrode'
         : epochs < MIN_EPOCHS ? `only ${epochs} clean epochs`
         : row.age < AGE_MIN || row.age > AGE_MAX + 5 ? 'age outside the modelled range'
         : null;
@@ -397,10 +417,39 @@ validation.profiles = Object.fromEntries(['gedai', 'full'].map((p) => [p, record
 
 const outDir = path.join(dataDir, 'model');
 mkdirSync(outDir, { recursive: true });
-writeFileSync(path.join(outDir, 'model.json'), JSON.stringify(model));
-writeFileSync(path.join(outDir, 'recordings.jsonl'), recordings.map((r) => JSON.stringify(r)).join('\n') + '\n');
-writeFileSync(path.join(outDir, 'validation.json'), JSON.stringify(validation, null, 1));
-writeFileSync(path.join(outDir, 'pattern-calibration.json'), JSON.stringify({ model: version, ...model.patterns, score_quantiles: (model.patterns as { score_quantiles?: unknown }).score_quantiles }, null, 1));
+const calibrationFile = reference === 'average' ? 'pattern-calibration.json' : `pattern-calibration.${reference}.json`;
+if (reference === 'average') {
+  writeFileSync(path.join(outDir, 'model.json'), JSON.stringify(model));
+  writeFileSync(path.join(outDir, 'recordings.jsonl'), recordings.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  writeFileSync(path.join(outDir, 'validation.json'), JSON.stringify(validation, null, 1));
+} else {
+  // Added to the model already there: its own fits stay as they are
+  const base = JSON.parse(readFileSync(path.join(outDir, 'model.json'), 'utf8')) as NormModel;
+  const ages = recordings.filter((r) => r.in_norm).map((r) => r.age).sort((a, b) => a - b);
+  // the modelled range ends where the cohort thins out: its 1st and 99th percentile of age
+  const at = (q: number) => ages[Math.min(ages.length - 1, Math.floor(q * ages.length))];
+  base.version = version;
+  base.created_at = model.created_at;
+  base.references = {
+    ...base.references,
+    [reference]: {
+      note: LINKED_EARS_NOTE,
+      age_min: Math.max(AGE_MIN, Math.floor(at(0.01))),
+      age_max: Math.min(AGE_MAX, Math.ceil(at(0.99))),
+      datasets: model.datasets.map((d) => ({ ...d, files: (d.files ?? '') + (LINKED_EARS_FILES[d.id] ?? '') })),
+      conditions: model.conditions,
+      patterns: model.patterns,
+    },
+  };
+  writeFileSync(path.join(outDir, 'model.json'), JSON.stringify(base));
+  const suffix = `.${reference}`;
+  const kept = readFileSync(path.join(outDir, 'recordings.jsonl'), 'utf8').split('\n').filter((l) => l && !(JSON.parse(l) as { id: string }).id.endsWith(suffix));
+  writeFileSync(path.join(outDir, 'recordings.jsonl'), [...kept, ...recordings.map((r) => JSON.stringify({ ...r, id: r.id + suffix }))].join('\n') + '\n');
+  const all = JSON.parse(readFileSync(path.join(outDir, 'validation.json'), 'utf8')) as Record<string, unknown>;
+  writeFileSync(path.join(outDir, 'validation.json'), JSON.stringify({ ...all, [reference]: validation }, null, 1));
+  console.log(`${reference}: ages ${base.references[reference]!.age_min} to ${base.references[reference]!.age_max} (cohort ${ages[0]} to ${ages[ages.length - 1]})`);
+}
+writeFileSync(path.join(outDir, calibrationFile), JSON.stringify({ model: version, ...model.patterns, score_quantiles: (model.patterns as { score_quantiles?: unknown }).score_quantiles }, null, 1));
 for (const cond of ['eo', 'ec'] as Condition[]) {
   const c = model.conditions[cond];
   if (c) console.log(`${cond}: n=${c.n}, ${Object.keys(c.features).length} features`);

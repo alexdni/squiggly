@@ -3,7 +3,7 @@ import { BAND_NAMES, type AnalysisResults, type BandPower } from '@/lib/analysis
 import { CHANNELS_10_20 } from '@/lib/eeg-labels';
 import { comparabilityIssue, normFeatures } from '../features';
 import { buildReferenceComparison } from '../comparison';
-import { compare, expectedAt, forward, inverse, transformOf, type FeatureFit, type NormModel } from '../model';
+import { compare, expectedAt, forward, inverse, normsFor, transformOf, type FeatureFit, type NormModel } from '../model';
 
 const bandPower = (channels: readonly string[]): BandPower =>
   Object.fromEntries(
@@ -136,9 +136,12 @@ describe('comparabilityIssue', () => {
   it('refuses another channel set or another reference', () => {
     expect(comparabilityIssue(results(CHANNELS_10_20.slice(0, 8)), 'ec')).toMatch(/19 channels/);
     expect(comparabilityIssue(results([...CHANNELS_10_20, 'Oz']), 'ec')).toMatch(/19 channels/);
-    expect(
-      comparabilityIssue({ ...results(), reference: { recorded: 'LE', recorded_source: 'detected', applied: 'linked_ears' } }, 'ec')
-    ).toMatch(/average reference/);
+    const linkedEars = { ...results(), reference: { recorded: 'LE' as const, recorded_source: 'detected' as const, applied: 'linked_ears' as const } };
+    // a linked-ears analysis is comparable when the model has a linked-ears cohort, and not otherwise
+    expect(comparabilityIssue(linkedEars, 'ec')).toBeNull();
+    expect(comparabilityIssue(linkedEars, 'ec', false)).toMatch(/no linked-ears version/);
+    const asRecorded = { ...linkedEars, reference: { ...linkedEars.reference, applied: 'as_recorded' as const } };
+    expect(comparabilityIssue(asRecorded, 'ec')).toMatch(/average and linked-ears references/);
   });
 });
 
@@ -182,5 +185,78 @@ describe('buildReferenceComparison', () => {
     expect(buildReferenceComparison(model, results(), null, null).reason).toMatch(/Enter the age/);
     expect(buildReferenceComparison(model, results(), 12, null).reason).toMatch(/ages 18 to 80/);
     expect(buildReferenceComparison(model, null, 40, null).reason).toMatch(/no results/);
+  });
+});
+
+describe('cohort by reference', () => {
+  const average: FeatureFit = [10, 0, 0, 1, 1, 0, 100];
+  const linked: FeatureFit = [9, 0, 0, 1, 1, 0, 80];
+  const base: NormModel = {
+    version: 'v5t',
+    created_at: '',
+    engine: 'e',
+    preprocessing: { high_pass_hz: 1, low_pass_hz: 45, epoch_duration: 2, reference: 'average', channels: [...CHANNELS_10_20] },
+    age_min: 18,
+    age_max: 80,
+    datasets: [{ id: 'a', name: 'A', license: '', citation: 'A', url: '', n: { ec: 100 }, age_min: 18, age_max: 80 }],
+    conditions: { ec: { n: 100, features: { 'iaf.O1': average } } },
+    patterns: { n: 100, thresholds: { generalized_slowing: 0.6 }, fire_rates: {}, cluster_mass: {} },
+  };
+  const withLinkedEars: NormModel = {
+    ...base,
+    references: {
+      linked_ears: {
+        note: 'mastoids stand in for the ears.',
+        age_min: 20,
+        age_max: 70,
+        datasets: [{ id: 'b', name: 'B', license: '', citation: 'B', url: '', n: { ec: 80 }, age_min: 20, age_max: 70 }],
+        conditions: { ec: { n: 80, features: { 'iaf.O1': linked, 'cohle.alpha.Fp1.Fp2': [0, 0, 0, 1, 1, 0, 80] } } },
+        patterns: { n: 80, thresholds: { generalized_slowing: 0.7 }, fire_rates: {}, cluster_mass: {} },
+      },
+    },
+  };
+  const onLinkedEars = (): AnalysisResults =>
+    ({
+      ...results(),
+      reference: { recorded: 'LE', recorded_source: 'declared', applied: 'linked_ears' },
+      connectivity: {
+        eo: null,
+        ec: { coherence_refs: { linked_ears: { n_epochs: 90, matrices: { alpha: { channels: ['Fp1', 'Fp2'], matrix: [[1, 0.5], [0.5, 1]] } } } } },
+      },
+    }) as unknown as AnalysisResults;
+
+  it('normsFor gives the cohort on the analysis reference, or none', () => {
+    expect(normsFor(base, undefined)!.reference).toBe('average');
+    expect(normsFor(base, 'linked_ears')).toBeNull();
+    expect(normsFor(withLinkedEars, 'as_recorded')).toBeNull();
+    const view = normsFor(withLinkedEars, 'linked_ears')!;
+    expect(view).toMatchObject({ version: 'v5t', reference: 'linked_ears', age_min: 20, age_max: 70 });
+    expect(view.conditions.ec!.n).toBe(80);
+    expect(view.patterns!.thresholds.generalized_slowing).toBe(0.7);
+    expect(normsFor(withLinkedEars, 'average')!.conditions.ec!.n).toBe(100);
+  });
+
+  it('a linked-ears analysis is scored against the linked-ears cohort, with its own age range and calibration', () => {
+    const body = buildReferenceComparison(withLinkedEars, onLinkedEars(), 40, null);
+    expect(body.model).toMatchObject({ reference: 'linked_ears', age_min: 20, age_max: 70, n: { ec: 80 } });
+    expect(body.model!.datasets.map((d) => d.id)).toEqual(['b']);
+    // the peak is 10.2 Hz: +1.2 against the linked-ears median of 9, where the average cohort would say +0.2
+    expect(body.conditions.ec!.features['iaf.O1'][1]).toBe(1.2);
+    expect(body.conditions.ec!.features['cohle.alpha.Fp1.Fp2'][1]).toBe(0);
+    expect(body.notes.join(' ')).toMatch(/linked-ears cohort: mastoids stand in for the ears/);
+    expect(body.patterns!.calibration).toMatchObject({ model: 'v5t', cohort_n: 80 });
+    // an age the average cohort covers and the linked-ears cohort does not
+    expect(buildReferenceComparison(withLinkedEars, onLinkedEars(), 75, null).reason).toMatch(/covers ages 20 to 70/);
+    // the same recording analysed on the average reference still reads the average cohort
+    const onAverage = buildReferenceComparison(withLinkedEars, results(), 40, null);
+    expect(onAverage.model!.reference).toBe('average');
+    expect(onAverage.conditions.ec!.features['iaf.O1'][1]).toBe(0.2);
+    expect(onAverage.conditions.ec!.features['cohle.alpha.Fp1.Fp2']).toBeUndefined();
+  });
+
+  it('without a linked-ears cohort, a linked-ears analysis is told to use the average reference', () => {
+    const body = buildReferenceComparison(base, onLinkedEars(), 40, null);
+    expect(body.conditions.ec).toEqual({ issue: expect.stringMatching(/no linked-ears version/), features: {} });
+    expect(body.patterns!.not_assessed.find((n) => n.id === 'generalized_slowing')!.reason).toMatch(/no linked-ears version/);
   });
 });

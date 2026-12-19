@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CATALOG } from '../catalog';
 import { DEFAULT_THRESHOLDS, PATTERN_CONFIG } from '../config';
 import calibration from '../cohort-calibration.json';
+import linkedEars from '../cohort-calibration.linked-ears.json';
 import { renderPatternDocs } from '../docs';
 
 describe('pattern documentation and calibration', () => {
@@ -12,17 +13,20 @@ describe('pattern documentation and calibration', () => {
     expect(page).toBe(renderPatternDocs());
   });
 
-  it('no pattern fires in more than 5% of the healthy reference cohort', () => {
-    expect(calibration.n).toBeGreaterThan(500);
-    const rates = calibration.fire_rates as Record<string, number>;
-    for (const id of Object.keys(CATALOG)) {
-      if (id === 'lateralized_attenuation' && !(id in rates)) continue; // assessed only when the asymmetry rule holds
-      expect(rates[id], id).toBeLessThanOrEqual(PATTERN_CONFIG.maxCohortFireRate);
-    }
-  });
+  // the cohort on each reference has its own calibration
+  describe.each([
+    ['average', calibration],
+    ['linked ears', linkedEars],
+  ])('%s reference', (_name, cal) => {
+    it('no pattern fires in more than 5% of the healthy reference cohort', () => {
+      expect(cal.n).toBeGreaterThan(500);
+      const rates = cal.fire_rates as Record<string, number>;
+      for (const id of Object.keys(CATALOG)) expect(rates[id], id).toBeLessThanOrEqual(PATTERN_CONFIG.maxCohortFireRate);
+    });
 
-  it('a calibrated threshold is never looser than the default', () => {
-    const thresholds = calibration.thresholds as Record<string, number>;
-    for (const [key, fallback] of Object.entries(DEFAULT_THRESHOLDS)) expect(thresholds[key], key).toBeGreaterThanOrEqual(fallback);
+    it('a calibrated threshold is never looser than the default', () => {
+      const thresholds = cal.thresholds as Record<string, number>;
+      for (const [key, fallback] of Object.entries(DEFAULT_THRESHOLDS)) expect(thresholds[key], key).toBeGreaterThanOrEqual(fallback);
+    });
   });
 });

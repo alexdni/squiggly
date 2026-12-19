@@ -63,6 +63,12 @@ sentences below state the defaults; this table states what is applied.
 | `cognitive_decline_like` | number of the six component findings present | 3 | 0 / 1 / 2 | 3 |
 | `inattentive_like` | central theta/beta z, when a frontal-midline theta cluster is present | 2 | 0 / 0.831 / 1.895 | 2 |
 
+An analysis computed on linked ears is compared with the cohort on linked ears (696
+recordings of model v5: the datasets with mastoid electrodes, re-referenced to the
+mean of TP9 and TP10, and one recorded against the two ears). That cohort has its own thresholds,
+in `lib/patterns/cohort-calibration.linked-ears.json`, and the same test applies to it. The fire
+rates on this page are those of the average-reference cohort.
+
 The current calibration (model v4, 870 recordings) is in
 `lib/patterns/cohort-calibration.json`; a test fails if any pattern fires in more than
 5% of the cohort.

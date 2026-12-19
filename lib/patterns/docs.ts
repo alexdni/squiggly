@@ -4,6 +4,7 @@
 import { CATALOG, DISCLAIMER, NOT_REPORTED } from './catalog';
 import { DEFAULT_THRESHOLDS, PATTERN_CONFIG } from './config';
 import calibration from './cohort-calibration.json';
+import linkedEars from './cohort-calibration.linked-ears.json';
 import type { PatternReference } from './types';
 
 const refs = (list: PatternReference[]) => list.map((r) => `- [${r.citation}](${r.url})  \n  ${r.finding}`).join('\n');
@@ -109,6 +110,12 @@ alpha response are far more common in healthy adults at rest than the defaults a
 sentences below state the defaults; this table states what is applied.
 
 ${thresholdTable()}
+
+An analysis computed on linked ears is compared with the cohort on linked ears (${linkedEars.n}
+recordings of model ${linkedEars.model}: the datasets with mastoid electrodes, re-referenced to the
+mean of TP9 and TP10, and one recorded against the two ears). That cohort has its own thresholds,
+in \`lib/patterns/cohort-calibration.linked-ears.json\`, and the same test applies to it. The fire
+rates on this page are those of the average-reference cohort.
 
 The current calibration (model ${calibration.model}, ${calibration.n} recordings) is in
 \`lib/patterns/cohort-calibration.json\`; a test fails if any pattern fires in more than
