@@ -10,5 +10,5 @@
 
 ## 3. Rollout
 - [x] 3.1 Model `v5` loaded in production, inactive
-- [ ] 3.2 Numbers reviewed; `v5` activated
+- [x] 3.2 Numbers reviewed; `v5` activated (2026-12-19; `v4` kept inactive for rollback)
 - [ ] 3.3 A real linked-ears recording checked against its average-reference analysis
