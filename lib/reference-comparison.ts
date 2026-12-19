@@ -1,6 +1,7 @@
 // What GET /api/analyses/[id]/reference returns; shared by the route and the page section.
 
 import type { Condition } from '@/lib/analysis-results';
+import type { PatternsBlock } from '@/lib/patterns/types';
 
 /** [value, z, p5, p50, p95]; value and percentiles in the feature's own unit */
 export type ComparedFeature = [number, number, number, number, number];
@@ -59,6 +60,11 @@ export interface ReferenceComparisonResponse {
       }
     >
   >;
+  /**
+   * What the recording shows against the cohort, as findings and screens (lib/patterns). Present
+   * whenever the analysis has results: without an age it holds only what needs no cohort.
+   */
+  patterns?: PatternsBlock;
   /** the cohort's alpha peak frequency across the modelled ages, per condition and channel (Hz) */
   iaf_curves?: Partial<Record<Condition, { ages: number[]; channels: Record<string, { p5: number[]; p50: number[]; p95: number[] }> }>>;
 }

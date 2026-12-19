@@ -67,13 +67,13 @@ Set the age of the person recorded and the analysis is compared with healthy adu
 - Duration, occurrence and coverage per map and condition, with the variance the maps explain
 - Needs all 19 channels of the 10-20 system and at least 60 s of clean data; the section explains what the numbers mean and how to use them
 
-### Heuristic Risk Assessment
-Pattern flagging based on within-subject thresholds:
-- **ADHD-like**: Elevated frontal theta/beta ratio (>2.5)
-- **Anxiety-like**: Elevated frontal beta ratio (>0.25)
-- **Depression-like**: Frontal alpha asymmetry (<-0.15)
-- **Sleep Dysregulation**: Elevated delta power (>0.25)
-- **Hyper-arousal**: Elevated high-beta (>0.15)
+### Pattern Detection
+What a recording shows against healthy adults of the same age, as findings first and screens second. Patterns, never diagnoses. See [docs/pattern-detection.md](docs/pattern-detection.md) for every rule and the research behind it.
+- **Findings** (descriptive EEG signs): generalized or lateralized slowing, a slow posterior alpha rhythm, reduced alpha reactivity, excess fast activity, reduced posterior alpha, low alpha coherence, early drowsiness, and clusters of spectral deviations across neighbouring sites and frequencies
+- **Screens** (composites of findings, group-level evidence only): cognitive-decline-like, inattentive-like, hyperarousal-like
+- Each carries its sites, bands, z-scores, the checks it passed (drowsiness, muscle activity, electrode quality), the share of the healthy reference cohort it fires in, and its sources
+- Thresholds are calibrated on the reference cohort, so the false-positive rate is known. Nothing is printed as "not detected", and frontal alpha asymmetry is not read as a depression marker
+- Needs the age of the person recorded; recordings analysed before this was added need Re-Analyze for vigilance staging and the corrected alpha peak
 
 ### Interactive Visualizations
 Rendered in the browser from the analysis results:

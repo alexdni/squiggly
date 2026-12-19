@@ -72,6 +72,9 @@ function describeKey(key: string): string {
       return `Alpha peak frequency, ${a}`;
     case 'lzc':
       return `Complexity (LZC), ${a}`;
+    case 'asym':
+      // asym.<band>.<left>-<right>; the three older asymmetries have a label of their own
+      return b ? `${band} asymmetry, ${b} (right minus left)` : (SUMMARY_ROWS.find((r) => r.key === key)?.label ?? key);
     default:
       return SUMMARY_ROWS.find((r) => r.key === key)?.label ?? key;
   }
@@ -439,7 +442,7 @@ export default function ReferenceComparison({ analysisId, recordingId, subject: 
             </div>
             <div className="overflow-x-auto border border-gray-200 rounded-sm">
               <table className="min-w-full divide-y divide-gray-200 text-sm">
-                <caption className="px-3 py-2 text-left text-sm font-semibold text-gray-900">Largest differences from the cohort</caption>
+                <caption className="px-3 py-2 text-left text-sm font-semibold text-gray-900">Largest single differences from the cohort (Pattern Detection below ranks clusters across sites and frequencies)</caption>
                 {tableHead}
                 <tbody className="bg-white divide-y divide-gray-200">
                   {largest.map(([key, f]) =>

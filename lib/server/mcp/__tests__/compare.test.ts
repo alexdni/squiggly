@@ -109,12 +109,12 @@ describe('compareSessions', () => {
     expect(c.confidence).toBe('low');
   });
 
-  it('FAA crossing the threshold shows up as a risk pattern flip', () => {
-    const a = make({ results: { risk: { depression_like: false } } });
-    const b = make({ results: { risk: { depression_like: true } }, date: '2026-11-01T10:00:00Z' });
+  it('a deprecated risk flag changing shows up as a flip, and the retired depression flag does not', () => {
+    const a = make({ results: { risk: { hyper_arousal: false, depression_like: false } } });
+    const b = make({ results: { risk: { hyper_arousal: true, depression_like: true } }, date: '2026-11-01T10:00:00Z' });
     const c = compareSessions(a, b, {});
-    expect(c.risk_pattern_flips).toContainEqual({ pattern: 'depression_like', from: false, to: true, condition: 'eo' });
-    expect(c.risk_pattern_flips.every((f) => f.pattern !== 'adhd_like')).toBe(true);
+    expect(c.risk_pattern_flips).toContainEqual({ pattern: 'hyper_arousal', from: false, to: true, condition: 'eo' });
+    expect(c.risk_pattern_flips.every((f) => f.pattern !== 'adhd_like' && f.pattern !== 'depression_like')).toBe(true);
   });
 
   it('top_channel_changes: 10 entries sorted by |abs_pct|', () => {

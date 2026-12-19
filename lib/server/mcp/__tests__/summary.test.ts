@@ -47,7 +47,8 @@ describe('buildSessionSummary', () => {
     expect(Object.keys(s.ratios!).sort()).toEqual(['ec', 'eo']);
     expect(s.ratios!.eo!.theta_beta_ratio.frontal_avg).toBe(2.72);
     expect(s.asymmetry!.ec!.frontal_alpha).toBe(-0.123);
-    expect(s.risk_patterns!.label).toBe('heuristic screens, not diagnoses');
+    expect(s.risk_patterns!.label).toMatch(/^deprecated/);
+    expect(Object.keys(s.risk_patterns!.eo!)).not.toContain('depression_like');
     expect(s.risk_patterns!.eo!.adhd_like).toBe(true);
     expect(s.interpretation_guidance).toBe(GUIDANCE_SHORT);
     expect(s.unavailable).toBeUndefined();

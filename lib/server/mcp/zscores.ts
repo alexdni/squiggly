@@ -21,7 +21,7 @@ export const ZSCORE_MEASURES = {
   coherence_laplacian: ['cohlap'],
   alpha_peak: ['iaf'],
   complexity: ['lzc'],
-  asymmetry: ['asym'],
+  asymmetry: ['asym', 'asympsd'],
   ratios: ['tbr', 'atr'],
   network: ['net'],
   microstates: ['msdur', 'msocc', 'mscov'],
@@ -46,7 +46,7 @@ const UNUSUAL_Z = 2;
 
 const FEATURE_KEYS =
   'Feature names: abs|rel.<band>.<channel>; psd|psdrel.<Hz>.<channel> (1 Hz bins); coh|cohlap.<band>.<channelA>.<channelB>; iaf.<channel>; lzc.<channel>; ' +
-  'asym.<name>; tbr|atr.<region>; net.<band>.<metric>; msdur|msocc|mscov.<map> (microstate duration in ms, occurrences per second, share of time).';
+  'asym.<name>, asym.<band>.<left>-<right> and asympsd.<hz>.<left>-<right> (ln right minus ln left: negative is larger on the left); tbr|atr.<region>; net.<band>.<metric>; msdur|msocc|mscov.<map> (microstate duration in ms, occurrences per second, share of time).';
 
 const CAVEAT =
   'The cohort is healthy adults from open research datasets, cleaned and analysed by this same pipeline, recorded on research amplifiers. ' +

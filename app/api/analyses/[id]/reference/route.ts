@@ -4,6 +4,7 @@ import { analysisReadAccess } from '@/lib/server/shares';
 import type { AnalysisResults } from '@/lib/analysis-results';
 import { buildReferenceComparison } from '@/lib/server/norms/comparison';
 import { getActiveNormModel } from '@/lib/server/norms/store';
+import { parseEventReviews } from '@/lib/server/eventReviews';
 
 /**
  * GET /api/analyses/[id]/reference?age=34 - where this recording sits among the reference cohort
@@ -18,15 +19,15 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
     const access = await analysisReadAccess(user, params.id);
     if (!access) return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
 
-    const { data: analysis } = await access.db.from('analyses').select('recording_id, results').eq('id', params.id).single();
-    const row = analysis as { recording_id: string; results: AnalysisResults | null } | null;
+    const { data: analysis } = await access.db.from('analyses').select('recording_id, results, config').eq('id', params.id).single();
+    const row = analysis as { recording_id: string; results: AnalysisResults | null; config?: { event_reviews?: unknown } | null } | null;
     if (!row) return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
     const { data: recording } = await access.db.from('recordings').select('subject_age').eq('id', row.recording_id).single();
     const stored = (recording as { subject_age?: number | string | null } | null)?.subject_age;
     const recordingAge = stored === null || stored === undefined ? null : Number(stored);
 
     const asked = new URL(request.url).searchParams.get('age');
-    const body = buildReferenceComparison(await getActiveNormModel(), row.results, asked !== null && asked !== '' ? Number(asked) : null, recordingAge);
+    const body = buildReferenceComparison(await getActiveNormModel(), row.results, asked !== null && asked !== '' ? Number(asked) : null, recordingAge, parseEventReviews(row.config?.event_reviews));
     return NextResponse.json(body);
   } catch (error) {
     console.error('Error building reference comparison:', error);

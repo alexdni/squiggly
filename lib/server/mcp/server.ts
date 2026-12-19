@@ -16,6 +16,7 @@ import type { Condition, SpectrogramData } from '@/lib/analysis-results';
 import { getStorageClient } from '@/lib/storage';
 import type { AnalysisInput } from './summary';
 import { McpUserError } from './errors';
+import { buildSessionPatterns } from './patterns';
 import { GUIDANCE, GUIDANCE_SHORT } from './guidance';
 import { UUID_RE, decodeSessionId, parseRef } from './ids';
 import { buildSessionSummary } from './summary';
@@ -196,16 +197,26 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
     {
       title: 'Session summary',
       description:
-        'Summarize one EEG session per condition (EO/EC): data quality and confidence, regional band power, ratios, asymmetry, alpha peak, complexity, connectivity, risk-pattern screens and detected events. ' +
+        'Summarize one EEG session per condition (EO/EC): data quality and confidence, regional band power, ratios, asymmetry, alpha peak, complexity, connectivity, patterns (findings and screens against healthy adults of the same age, with the studies behind each) and detected events. ' +
         `\`ref\`: a session id, analysis id, recording id or a pasted Squiggly analysis link. ${LINKS} ` +
         GUIDANCE_SHORT,
-      inputSchema: z.object({ ref: z.string().describe('Session id, analysis id, recording id or pasted Squiggly link') }),
+      inputSchema: z.object({
+        ref: z.string().describe('Session id, analysis id, recording id or pasted Squiggly link'),
+        age: z.number().min(0).max(120).optional().describe('Age in years for the patterns; default is the age stored for the recording'),
+      }),
       annotations: readOnly,
     },
-    async ({ ref }, extra) =>
+    async ({ ref, age }, extra) =>
       run('get_session_summary', extra, idsOf(ref), async (c) => {
         const { session, parts, recordings } = await loadSession(c.db, c.userId, ref, c.shared);
-        return buildSessionSummary(session, parts, recordings);
+        const summary = buildSessionSummary(session, parts, recordings);
+        // The stored age is read for the comparison and never returned
+        const ages: Record<string, number | null> = {};
+        for (const part of Object.values(parts)) {
+          if (part?.results) ages[part.recording.id] ??= await loadSubjectAge(c.db, c.userId, part.recording.id, c.shared);
+        }
+        const patterns = buildSessionPatterns(parts, await getActiveNormModel(), ages, age ?? null);
+        return patterns ? { ...summary, patterns } : summary;
       }),
   );
 

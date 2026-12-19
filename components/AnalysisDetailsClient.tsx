@@ -41,6 +41,7 @@ import SpectrogramGrid from './visuals/Spectrogram';
 import RejectionTimeline from './visuals/RejectionTimeline';
 import PsdSection from './visuals/PsdSection';
 import ReferenceComparison from './visuals/ReferenceComparison';
+import PatternsSection from './visuals/PatternsSection';
 import type { ReferenceComparisonResponse } from '@/lib/reference-comparison';
 import PeriodicArtifactsCard from './visuals/PeriodicArtifacts';
 import ConditionLabelEditor from './ConditionLabelEditor';
@@ -1783,66 +1784,8 @@ export default function AnalysisDetailsClient({
             )}
 
 
-            {/* Risk Patterns */}
-            {analysis.results.risk_patterns && (
-              <div className="bg-white rounded-lg shadow-md p-6 mb-6" data-report-section="Risk Pattern Detection">
-                <h2 className="text-2xl font-bold text-neuro-dark mb-4">
-                  Risk Pattern Detection
-                </h2>
-                <div className="space-y-3">
-                  {Object.entries(analysis.results.risk_patterns).map(
-                    ([pattern, detected]: [string, any]) => (
-                      <div
-                        key={pattern}
-                        className={`flex items-center justify-between p-4 rounded-lg border ${
-                          detected
-                            ? 'bg-yellow-50 border-yellow-300'
-                            : 'bg-green-50 border-green-300'
-                        }`}
-                      >
-                        <div className="flex items-center">
-                          {detected ? (
-                            <svg
-                              className="h-5 w-5 text-yellow-600 mr-3"
-                              fill="currentColor"
-                              viewBox="0 0 20 20"
-                            >
-                              <path
-                                fillRule="evenodd"
-                                d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                                clipRule="evenodd"
-                              />
-                            </svg>
-                          ) : (
-                            <svg
-                              className="h-5 w-5 text-green-600 mr-3"
-                              fill="currentColor"
-                              viewBox="0 0 20 20"
-                            >
-                              <path
-                                fillRule="evenodd"
-                                d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                                clipRule="evenodd"
-                              />
-                            </svg>
-                          )}
-                          <span className="font-medium capitalize text-gray-900">
-                            {pattern.replace(/_/g, ' ')}
-                          </span>
-                        </div>
-                        <span
-                          className={`text-sm font-medium ${
-                            detected ? 'text-yellow-800' : 'text-green-800'
-                          }`}
-                        >
-                          {detected ? 'Detected' : 'Not Detected'}
-                        </span>
-                      </div>
-                    )
-                  )}
-                </div>
-              </div>
-            )}
+            {/* Findings and screens against the reference cohort; replaces the fixed-threshold risk flags */}
+            <PatternsSection patterns={referenceData?.patterns} />
 
             {/* Export Options */}
             <div className="bg-white rounded-lg shadow-md p-6">

@@ -108,7 +108,8 @@ export interface SessionSummary {
     alpha_theta_ratio: { occipital_avg: number; parietal_avg: number };
   }>;
   asymmetry?: BySource<Record<string, number>>;
-  risk_patterns?: { label: 'heuristic screens, not diagnoses' } & BySource<Record<RiskKey, boolean>>;
+  /** the fixed-threshold flags that `patterns` replaces; kept for one release */
+  risk_patterns?: { label: typeof RISK_LABEL } & BySource<Record<RiskKey, boolean>>;
   hrv?: BySource<{ reliable: boolean; coverage_pct: number; beats: number; summary: Record<string, number | null> }>;
   sloreta?: BySource<
     Partial<Record<Cond, Partial<Record<BandName, { max: number; mean: number; peak: { mni: number[]; region: string; value: number } | null }>>>>
@@ -124,7 +125,9 @@ export interface SessionSummary {
   interpretation_guidance: string;
 }
 
-const RISK_KEYS = ['adhd_like', 'anxiety_like', 'depression_like', 'sleep_dysregulation', 'hyper_arousal'] as const;
+// depression_like and anxiety_like are no longer given: the evidence does not carry them (lib/patterns/catalog.ts)
+const RISK_KEYS = ['adhd_like', 'sleep_dysregulation', 'hyper_arousal'] as const;
+const RISK_LABEL = 'deprecated: fixed-threshold flags with no known false-positive rate, superseded by `patterns`. Do not report them.';
 type RiskKey = (typeof RISK_KEYS)[number];
 const HRV_KEYS = ['mean_hr_bpm', 'sdnn_ms', 'rmssd_ms', 'pnn50_pct', 'vlf_ms2', 'lf_ms2', 'hf_ms2', 'lf_nu', 'hf_nu', 'lf_hf'] as const;
 const REGIONS = Object.keys(REGIONAL_CHANNELS) as Region[];
@@ -255,7 +258,7 @@ export function buildSessionSummary(
   const asymmetry = bySource((r) => asymmetryOut(r.asymmetry));
   if (asymmetry) summary.asymmetry = asymmetry;
   const risks = bySource((r) => risksOut(r.risk_patterns));
-  if (risks) summary.risk_patterns = { label: 'heuristic screens, not diagnoses', ...risks };
+  if (risks) summary.risk_patterns = { label: RISK_LABEL, ...risks };
   const hrv = bySource((r) => hrvOut(r.hrv));
   if (hrv) summary.hrv = hrv;
   const sloreta = bySource((r, source) => sloretaOut(r, source));
