@@ -24,8 +24,9 @@ const rows = readFileSync(path.join(dataDir, 'model', 'recordings.jsonl'), 'utf8
   .filter(Boolean)
   .map((l) => {
     const row = JSON.parse(l) as { features: Record<string, number> };
-    // psdrel.* is each psd.* bin over the channel's sum of bins: left out of the stored row
-    const features = Object.fromEntries(Object.entries(row.features).filter(([k]) => !k.startsWith('psdrel.')));
+    // psdrel.* is each psd.* bin over the channel's sum of bins, and asympsd.* the log ratio of two
+    // psd.* bins: both are left out of the stored row
+    const features = Object.fromEntries(Object.entries(row.features).filter(([k]) => !k.startsWith('psdrel.') && !k.startsWith('asympsd.')));
     return { model_version: model.version, ...row, features };
   });
 

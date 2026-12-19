@@ -1,8 +1,9 @@
 // Fits the reference-cohort model from the per-recording results written by run-cohort.ts.
 //
-//   node scripts/norms/build.mjs && node .norms/fit-norms.mjs <dataDir> <version>
+//   node scripts/norms/build.mjs && node .norms/fit-norms.mjs <dataDir> <version> [resultsDir]
 //
-// <dataDir> holds edf19/<dataset>.manifest.jsonl and results/<dataset>/<id>.<cond>.json.gz.
+// <dataDir> holds edf19/<dataset>.manifest.jsonl and <resultsDir>/<dataset>/<id>.<cond>.json.gz
+// (resultsDir defaults to `results`).
 // Writes <dataDir>/model/{model.json, recordings.jsonl, validation.json}.
 //
 // Per feature and condition, on the feature's model scale:
@@ -10,6 +11,9 @@
 // fitted by least squares, refitted once without residuals beyond 4 robust SDs. The cohort mean is
 // the random-effects mean of the site intercepts, and the SD used for z-scores is
 // sqrt(within-site² + between-site²).
+//
+// The pattern layer is then calibrated on the same recordings (lib/patterns/calibrate.ts): the
+// model carries its thresholds and the share of the cohort each pattern fires in.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -17,11 +21,14 @@ import path from 'node:path';
 import type { AnalysisResults, Condition, MicrostateFit } from '@/lib/analysis-results';
 import { MICROSTATE_TEMPLATE_ID } from '@/lib/microstate-templates';
 import { MICROSTATE_MIN_SECONDS } from '@/lib/server/eeg/features/microstates';
-import { normFeatures, NORM_CHANNELS } from '@/lib/server/norms/features';
-import { AGE_CENTER, AGE_SCALE, expectedAt, forward, type FeatureFit, type NormDataset, type NormModel } from '@/lib/server/norms/model';
+import { awakeNormFeatures, normFeatures, NORM_CHANNELS } from '@/lib/server/norms/features';
+import { AGE_CENTER, AGE_SCALE, compare, expectedAt, forward, type FeatureFit, type NormDataset, type NormModel } from '@/lib/server/norms/model';
+import { calibratePatterns, type CohortCase } from '@/lib/patterns/calibrate';
+import { PATTERN_CONFIG } from '@/lib/patterns/config';
+import type { ComparedFeature } from '@/lib/reference-comparison';
 import { DEFAULT_PREPROCESSING_CONFIG } from '@/lib/constants';
 
-const [dataDir, version = 'v1'] = process.argv.slice(2);
+const [dataDir, version = 'v1', resultsDir = 'results'] = process.argv.slice(2);
 const MIN_EPOCHS = 30; // 60 s of clean 2 s epochs
 const AGE_MIN = 18;
 const AGE_MAX = 80;
@@ -83,6 +90,8 @@ const round = (v: number) => Number(v.toPrecision(5));
 
 // ---- load ----
 const recordings: CohortRecording[] = [];
+/** What the pattern calibration reads of each recording besides its features; not written out. */
+const patternContext = new Map<string, { results: AnalysisResults; awake: Record<string, number> }>();
 let engine = 'unknown';
 for (const ds of Object.keys(DATASETS)) {
   const manifest = path.join(dataDir, 'edf19', `${ds}.manifest.jsonl`);
@@ -92,7 +101,7 @@ for (const ds of Object.keys(DATASETS)) {
     if (row.error) continue;
     for (const cond of ['eo', 'ec'] as Condition[]) {
       if (!row.segments[cond]?.length) continue;
-      const file = path.join(dataDir, 'results', ds, `${row.id}.${cond}.json.gz`);
+      const file = path.join(dataDir, resultsDir, ds, `${row.id}.${cond}.json.gz`);
       if (!existsSync(file)) continue;
       const results = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')) as AnalysisResults;
       engine = results.processing_metadata?.engine ?? engine;
@@ -119,6 +128,9 @@ for (const ds of Object.keys(DATASETS)) {
         : row.age < AGE_MIN || row.age > AGE_MAX + 5 ? 'age outside the modelled range'
         : null;
       const features = Object.fromEntries(Object.entries(normFeatures(results, cond)).map(([k, v]) => [k, round(v)]));
+      // the coherence matrices are the bulk of a result and the calibration reads them as features
+      const { connectivity: _connectivity, psd: _psd, ...light } = results;
+      patternContext.set(`${row.id.replace(/-(eo|ec)$/, '')}.${cond}`, { results: light as AnalysisResults, awake: awakeNormFeatures(results, cond) });
       recordings.push({
         id: `${row.id.replace(/-(eo|ec)$/, '')}.${cond}`, dataset: ds, subject: row.subject, session, condition: cond,
         cohort_group: row.group, age: row.age, age_low: row.age_low, age_high: row.age_high, sex: row.sex || null, note: row.note,
@@ -333,6 +345,51 @@ model.datasets = siteIds
   })
   .filter((d) => (d.n.eo ?? 0) + (d.n.ec ?? 0) > 0);
 
+// ---- pattern calibration ----
+// One case per person and session: an upload has both conditions in one analysis, so the two
+// conditions of a cohort session are put together the same way.
+const cases = new Map<string, CohortCase>();
+for (const r of recordings.filter((x) => x.in_norm)) {
+  const fits = model.conditions[r.condition]?.features;
+  const ctx = patternContext.get(r.id);
+  if (!fits || !ctx) continue;
+  const scored = (values: Record<string, number>) => {
+    const out: Record<string, ComparedFeature> = {};
+    for (const [key, value] of Object.entries(values)) {
+      const c = fits[key] && compare(key, fits[key], value, r.age);
+      if (c) out[key] = [c.value, Number(c.z.toFixed(2)), c.p5, c.p50, c.p95];
+    }
+    return out;
+  };
+  const c = r.condition;
+  const kase = cases.get(`${r.dataset}|${r.subject}|${r.session}`) ?? {
+    results: { band_power: { eo: null, ec: null }, events: [], vigilance: {}, awake: {}, segments: {}, qc_report: { interpolated_channels: [] } } as unknown as CohortCase['results'],
+    features: {},
+    awake: {},
+  };
+  const res = kase.results as AnalysisResults;
+  res.band_power[c] = ctx.results.band_power[c];
+  res.events!.push(...(ctx.results.events ?? []));
+  if (ctx.results.vigilance?.[c]) res.vigilance![c] = ctx.results.vigilance[c];
+  if (ctx.results.awake?.[c]) res.awake![c] = ctx.results.awake[c];
+  if (ctx.results.segments?.[c]) res.segments![c] = ctx.results.segments[c];
+  res.qc_report.interpolated_channels = [...new Set([...(res.qc_report.interpolated_channels ?? []), ...(ctx.results.qc_report.interpolated_channels ?? [])])];
+  res.event_detection ??= ctx.results.event_detection;
+  kase.features[c] = scored(r.features);
+  if (Object.keys(ctx.awake).length) kase.awake![c] = scored(ctx.awake);
+  cases.set(`${r.dataset}|${r.subject}|${r.session}`, kase);
+}
+model.patterns = calibratePatterns([...cases.values()]);
+validation.patterns = {
+  cases: cases.size,
+  thresholds: model.patterns.thresholds,
+  fire_rates: model.patterns.fire_rates,
+  // 50th, 90th, 95th, 97.5th and 99th percentile of each score over the cohort
+  score_quantiles: (model.patterns as { score_quantiles?: unknown }).score_quantiles,
+};
+const tooOften = Object.entries(model.patterns.fire_rates).filter(([, rate]) => rate > PATTERN_CONFIG.maxCohortFireRate);
+if (tooOften.length) console.warn(`PATTERNS FIRING IN MORE THAN ${PATTERN_CONFIG.maxCohortFireRate * 100}% OF THE COHORT: ${JSON.stringify(tooOften)}`);
+
 const exclusions: Record<string, number> = {};
 for (const r of recordings) if (r.exclusion) exclusions[r.exclusion.replace(/:.*/, '').replace(/only \d+/, 'too few')] = (exclusions[r.exclusion.replace(/:.*/, '').replace(/only \d+/, 'too few')] ?? 0) + 1;
 validation.exclusions = exclusions;
@@ -343,6 +400,7 @@ mkdirSync(outDir, { recursive: true });
 writeFileSync(path.join(outDir, 'model.json'), JSON.stringify(model));
 writeFileSync(path.join(outDir, 'recordings.jsonl'), recordings.map((r) => JSON.stringify(r)).join('\n') + '\n');
 writeFileSync(path.join(outDir, 'validation.json'), JSON.stringify(validation, null, 1));
+writeFileSync(path.join(outDir, 'pattern-calibration.json'), JSON.stringify({ model: version, ...model.patterns, score_quantiles: (model.patterns as { score_quantiles?: unknown }).score_quantiles }, null, 1));
 for (const cond of ['eo', 'ec'] as Condition[]) {
   const c = model.conditions[cond];
   if (c) console.log(`${cond}: n=${c.n}, ${Object.keys(c.features).length} features`);

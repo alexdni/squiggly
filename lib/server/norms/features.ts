@@ -4,7 +4,9 @@
 //
 // Keys: abs.<band>.<ch> (µV²), rel.<band>.<ch> (fraction of 1-45 Hz), psd.<hz>.<ch> (µV²/Hz in
 // the 1 Hz bin starting at <hz>), psdrel.<hz>.<ch> (that bin's share of the channel's total),
-// iaf.<ch> (Hz), lzc.<ch>, tbr.<region>, atr.<region>, asym.<pair>, net.<band>.<metric>,
+// iaf.<ch> (Hz), lzc.<ch>, tbr.<region>, atr.<region>, asym.<name> (the three stored asymmetries),
+// asym.<band>.<left>-<right> and asympsd.<hz>.<left>-<right> (ln right − ln left of the absolute
+// power, for each pair of mirror-image electrodes; negative = larger on the left), net.<band>.<metric>,
 // coh.<band>.<chA>.<chB> and cohlap.<band>.<chA>.<chB> (magnitude-squared coherence on the average
 // reference and on the Laplacian; chA before chB in NORM_CHANNELS order), msdur.<class> (ms),
 // msocc.<class> (per second) and mscov.<class> (share of time) for each microstate class.
@@ -14,6 +16,7 @@ import { CHANNELS_10_20 } from '@/lib/eeg-labels';
 import { binChannels, HZ_BINS } from '@/lib/psd-bins';
 import { COHERENCE_FAMILIES } from '@/lib/reference-comparison';
 import { computeAsymmetry, computeBandRatios } from '@/lib/server/eeg/features/derived';
+import { INTERHEMISPHERIC_PAIRS } from '@/lib/server/eeg/features/types';
 
 export const NORM_CHANNELS: readonly string[] = CHANNELS_10_20;
 
@@ -21,7 +24,38 @@ const NETWORK_METRICS = ['global_efficiency', 'mean_clustering_coefficient', 'in
 
 type Results = Pick<AnalysisResults, 'band_power' | 'alpha_peak' | 'lzc' | 'connectivity' | 'psd' | 'microstates'> & {
   qc_report?: Pick<AnalysisResults['qc_report'], 'interpolated_channels'> | null;
+  awake?: AnalysisResults['awake'];
 };
+
+/** Highest 1 Hz bin with a per-pair asymmetry feature: the slow and alpha range, where lateralized slowing shows. */
+export const ASYM_PSD_MAX_HZ = 12;
+
+/** `asym.<band>.<pair>` and `asympsd.<hz>.<pair>` name a pair as `<left>-<right>`. */
+export const pairName = ([left, right]: readonly [string, string]) => `${left}-${right}`;
+
+/** ln(right) − ln(left), the convention of the stored asymmetries; undefined without two positive powers. */
+const lnRatio = (left: unknown, right: unknown) =>
+  typeof left === 'number' && typeof right === 'number' && left > 0 && right > 0 ? Math.log(right) - Math.log(left) : undefined;
+
+/**
+ * The spectral features of the condition's awake epochs alone (`results.awake`), under the same
+ * keys, for a condition that was partly drowsy. Empty when the analysis has none.
+ */
+export function awakeNormFeatures(results: Results, cond: Condition): Record<string, number> {
+  const a = results.awake?.[cond];
+  if (!a) return {};
+  const none = { eo: null, ec: null };
+  return normFeatures(
+    {
+      band_power: { ...none, [cond]: a.band_power },
+      psd: { ...none, [cond]: a.psd },
+      alpha_peak: { ...none, [cond]: a.alpha_peak },
+      lzc: none,
+      connectivity: none,
+    },
+    cond
+  );
+}
 
 export function normFeatures(results: Results, cond: Condition): Record<string, number> {
   const out: Record<string, number> = {};
@@ -44,6 +78,9 @@ export function normFeatures(results: Results, cond: Condition): Record<string, 
     put('atr.occipital', ratios.alpha_theta_ratio.occipital_avg);
     put('atr.parietal', ratios.alpha_theta_ratio.parietal_avg);
     for (const [name, v] of Object.entries(computeAsymmetry(bp))) put(`asym.${name}`, v);
+    for (const pair of INTERHEMISPHERIC_PAIRS) {
+      for (const band of BAND_NAMES) put(`asym.${band}.${pairName(pair)}`, lnRatio(bp[pair[0]]?.[band]?.absolute, bp[pair[1]]?.[band]?.absolute));
+    }
   }
 
   const psd = results.psd?.[cond];
@@ -56,6 +93,11 @@ export function normFeatures(results: Results, cond: Condition): Record<string, 
       HZ_BINS.forEach((hz, i) => {
         put(`psd.${hz}.${ch}`, bins[i]);
         if (total > 0 && typeof bins[i] === 'number') put(`psdrel.${hz}.${ch}`, (bins[i] as number) / total);
+      });
+    }
+    for (const pair of INTERHEMISPHERIC_PAIRS) {
+      HZ_BINS.forEach((hz, i) => {
+        if (hz <= ASYM_PSD_MAX_HZ) put(`asympsd.${hz}.${pairName(pair)}`, lnRatio(binned[pair[0]]?.[i], binned[pair[1]]?.[i]));
       });
     }
   }

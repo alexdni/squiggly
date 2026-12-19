@@ -3,7 +3,9 @@
 
 import type { AnalysisResults, Condition } from '@/lib/analysis-results';
 import { COHERENCE_TYPICAL_MIN_EPOCHS, type ComparedFeature, type ReferenceComparisonResponse } from '@/lib/reference-comparison';
-import { comparabilityIssue, normFeatures } from './features';
+import { detectPatterns } from '@/lib/patterns/detect';
+import type { PatternsBlock } from '@/lib/patterns/types';
+import { awakeNormFeatures, comparabilityIssue, normFeatures } from './features';
 import { compare, expectedAt, Z_P95, type NormModel } from './model';
 
 const sig = (v: number) => Number(v.toPrecision(4));
@@ -13,6 +15,81 @@ const sig = (v: number) => Number(v.toPrecision(4));
  * model, an age inside its range, or results, the response says why there are no scores.
  */
 export function buildReferenceComparison(
+  model: NormModel | null,
+  results: AnalysisResults | null,
+  askedAge: number | null,
+  recordingAge: number | null,
+  /** the analyst's decisions on detected events (analyses.config.event_reviews) */
+  reviews?: Record<string, unknown>
+): ReferenceComparisonResponse {
+  const body = compareWithCohort(model, results, askedAge, recordingAge);
+  if (results) body.patterns = buildPatterns(model, { eo: { results, comparison: body, reviews }, ec: { results, comparison: body, reviews } }, body.age);
+  return body;
+}
+
+/** One condition's source for the pattern layer: the analysis it comes from and that analysis's comparison. */
+export interface PatternSource {
+  results: AnalysisResults;
+  comparison: ReferenceComparisonResponse;
+  reviews?: Record<string, unknown>;
+}
+
+/**
+ * The `patterns` block of one session. Each condition names the analysis it comes from: the same
+ * one twice for a recording holding both conditions, two for eyes-open and eyes-closed recordings
+ * uploaded separately, so that findings needing both conditions can still be made.
+ */
+export function buildPatterns(model: NormModel | null, sources: Partial<Record<Condition, PatternSource>>, age: number | null): PatternsBlock {
+  const present = (['eo', 'ec'] as Condition[]).filter((c) => sources[c]?.results.band_power?.[c]);
+  const one = present.length > 0 && present.every((c) => sources[c]!.results === sources[present[0]]!.results);
+  const features: Partial<Record<Condition, Record<string, ComparedFeature>>> = {};
+  const awake: Partial<Record<Condition, Record<string, ComparedFeature>>> = {};
+  let reason: string | undefined;
+  for (const c of present) {
+    const { results, comparison } = sources[c]!;
+    const compared = comparison.conditions[c];
+    if (compared && !compared.issue) features[c] = compared.features;
+    reason ??= compared?.issue ?? comparison.reason ?? (comparison.available ? undefined : 'No reference cohort is installed on this server.');
+    const fits = model?.conditions[c]?.features;
+    if (fits && age !== null && features[c]) {
+      const scored: Record<string, ComparedFeature> = {};
+      for (const [key, value] of Object.entries(awakeNormFeatures(results, c))) {
+        const k = fits[key] && compare(key, fits[key], value, age);
+        if (k) scored[key] = [sig(k.value), Number(k.z.toFixed(2)), sig(k.p5), sig(k.p50), sig(k.p95)];
+      }
+      if (Object.keys(scored).length) awake[c] = scored;
+    }
+  }
+  const first = sources[present[0] ?? 'ec']?.results ?? sources.eo?.results;
+  const pick = <K extends keyof AnalysisResults>(key: K) => Object.fromEntries(present.map((c) => [c, (sources[c]!.results[key] as Partial<Record<Condition, unknown>> | undefined)?.[c]]).filter(([, v]) => v !== undefined));
+  const results = one
+    ? first!
+    : ({
+        ...first,
+        band_power: { eo: sources.eo?.results.band_power?.eo ?? null, ec: sources.ec?.results.band_power?.ec ?? null },
+        events: present.flatMap((c) => sources[c]!.results.events ?? []),
+        vigilance: pick('vigilance'),
+        awake: pick('awake'),
+        segments: pick('segments'),
+        qc_report: {
+          ...first?.qc_report,
+          interpolated_channels: [...new Set(present.flatMap((c) => sources[c]!.results.qc_report?.interpolated_channels ?? []))],
+          timeline: undefined,
+        },
+      } as AnalysisResults);
+  return detectPatterns({
+    results: results ?? ({ band_power: { eo: null, ec: null } } as AnalysisResults),
+    features,
+    awake,
+    calibration: model?.patterns ?? null,
+    model: model?.version ?? null,
+    reviews: Object.assign({}, ...present.map((c) => sources[c]!.reviews ?? {})),
+    noScoresReason: Object.keys(features).length ? undefined : reason,
+  });
+}
+
+/** The comparison alone, without the patterns read from it. */
+export function compareWithCohort(
   model: NormModel | null,
   results: AnalysisResults | null,
   askedAge: number | null,

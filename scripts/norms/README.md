@@ -15,7 +15,7 @@ below; about 105 GB raw, 9 GB of 19-channel EDF).
 | 19-channel EDF | `python scripts/norms/convert19.py <dataset> 12` (needs `mne`) | `$D/edf19/<dataset>/`, `<dataset>.manifest.jsonl` |
 | Analyse | `node scripts/norms/build.mjs`, then `node .norms/run-cohort.mjs $D/edf19/<dataset>.manifest.jsonl $D/results/<dataset> <shard>/<of>` | one `.json.gz` per recording and condition |
 | Microstates | `node .norms/run-microstates.mjs fit $D/edf19/<dataset>.manifest.jsonl $D/microstates/fit/<dataset> <shard>/<of>` | one `.json` per recording and condition |
-| Fit | `node .norms/fit-norms.mjs $D v3` | `$D/model/{model.json, recordings.jsonl, validation.json}` |
+| Fit | `node .norms/fit-norms.mjs $D v4 results-v4` | `$D/model/{model.json, recordings.jsonl, validation.json, pattern-calibration.json}` |
 | Load | `node --env-file=.env.local .norms/load-db.mjs $D --activate` | rows in `reference_norm_models`, `reference_cohort_recordings` |
 
 Datasets: `lemon`, `ds004148`, `ds004504`, `ds005385`. The scripts expect the data directory at
@@ -35,6 +35,14 @@ Things to know:
   `.error.txt` beside the results and is skipped on the next run until that file is removed.
 - A new engine version or new preprocessing defaults need a new model version: analyse again
   into a fresh results directory, fit, load, activate.
+- `v4` is a full re-analysis (`$D/results-v4`): the alpha peak estimator changed and vigilance staging
+  was added, both of which the stored `v3` results do not hold. The `v3` files are in `$D/model-v3`.
+- The fit also calibrates the pattern layer (`lib/patterns/calibrate.ts`): its thresholds and the
+  share of the cohort each pattern fires in travel inside the model as `patterns`. Copy
+  `$D/model/pattern-calibration.json` to `lib/patterns/cohort-calibration.json` and run
+  `npx vite-node scripts/patterns/gen-docs.ts`; a test fails when a pattern fires in more than 5%
+  of the cohort or the documentation page is out of date. The cohort runner keeps the slowing
+  events of each recording for this.
 - Adding a feature to `normFeatures` needs no re-analysis when the stored results already hold
   what it reads: fit again under a new version and load it. `v2` added coherence this way; the
   `v1` files are kept in `$D/model-v1`.

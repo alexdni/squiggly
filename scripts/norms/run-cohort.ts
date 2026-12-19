@@ -48,7 +48,8 @@ function analyse(row: ManifestRow, cond: Condition, out: string): string {
   );
   const r = results as Record<string, unknown>;
   delete r.spectrograms;
-  delete r.events;
+  // Only the slowing events are kept: the pattern calibration counts them per side
+  r.events = (results.events ?? []).filter((e) => e.category === 'slowing');
   delete r.rejected_epochs;
   delete (results.qc_report as Record<string, unknown>).timeline;
   writeFileSync(out, gzipSync(JSON.stringify(results)));

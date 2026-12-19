@@ -9,6 +9,7 @@
 // recording comes from a device the cohort has not seen.
 
 import type { Condition } from '@/lib/analysis-results';
+import type { PatternCalibration } from '@/lib/patterns/types';
 
 export const AGE_CENTER = 45;
 export const AGE_SCALE = 10;
@@ -42,6 +43,8 @@ export interface NormModel {
   age_max: number;
   datasets: NormDataset[];
   conditions: Partial<Record<Condition, { n: number; features: Record<string, FeatureFit> }>>;
+  /** how the pattern layer's scores are distributed in this cohort; absent on models fitted before it */
+  patterns?: PatternCalibration;
 }
 
 export type Transform = 'log10' | 'logit' | 'identity';
@@ -57,6 +60,7 @@ const TRANSFORMS: Record<string, Transform> = {
   iaf: 'identity',
   lzc: 'identity',
   asym: 'identity',
+  asympsd: 'identity',
   net: 'identity',
   coh: 'logit',
   cohlap: 'logit',
