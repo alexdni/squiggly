@@ -2,6 +2,7 @@
   "name": "squiggly",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "npm@10.9.2",
   "scripts": {
     "dev": "npm run build:worker && next dev",
     "build": "npm run build:worker && next build && node scripts/check-client-bundle.mjs",
@@ -48,6 +49,7 @@
     "eslint-config-next": "^15.5.29",
     "postcss": "^8.4.33",
     "tailwindcss": "^4.3.5",
+    "turbo": "2.11.17",
     "typescript": "^5.3.3",
     "vitest": "^1.2.0"
   }
