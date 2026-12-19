@@ -1,3 +1,4 @@
+import { fakeDb } from './fakeDb';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { DatabaseClient } from '@/lib/db/types';
 import { CLOSING_LINE, GUIDANCE, GUIDANCE_SHORT } from '@/lib/server/mcp/guidance';
@@ -5,6 +6,9 @@ import { sessionId } from '@/lib/server/mcp/ids';
 import { TREND_METRICS } from '@/lib/server/mcp/trend';
 import { PROJECT_ID } from './fixtures';
 import { CLIENT, OWNER, STRANGER, mcpHarness, world } from './harness';
+
+// No reference cohort installed: the zscores section answers that it is unavailable
+vi.mock('@/lib/server/norms/store', () => ({ getActiveNormModel: async () => null }));
 
 const TOOLS = ['list_projects', 'list_sessions', 'get_session_summary', 'get_analysis_detail', 'compare_sessions', 'get_metric_trend'];
 
@@ -56,6 +60,53 @@ describe('MCP server', () => {
       ['list_sessions', { project: PROJECT_ID }],
       ['get_metric_trend', { project: PROJECT_ID, metrics: ['faa'] }],
       ['compare_sessions', { a: w.oldA.id, b: w.eoA.id }],
+    ] as const) {
+      const res = await call(tool, args);
+      expect(res.isError, tool).toBe(true);
+      expect(res.content[0].text).toBe('Not found');
+    }
+  });
+
+  it('a share recipient lists the shared session, reads it through every session tool, and sees no names', async () => {
+    const w = world();
+    const email = 'colleague@example.test';
+    const service = fakeDb({
+      ...w.tables,
+      project_shares: [],
+      recording_shares: [
+        { id: 's1', recording_id: w.old.id, recipient_email: email, shared_by: OWNER, shared_by_email: 'anna.smith@example.test', created_at: '2026-11-01T00:00:00Z' },
+      ],
+    });
+    const own = fakeDb({ projects: [], project_members: [], recordings: [], analyses: [] });
+    const shared = { user: { id: STRANGER, email, emailVerified: true }, service: service.db };
+    const { call } = mcpHarness({}, { userId: STRANGER, clientId: CLIENT, shared }, own.db);
+
+    const listed = await call('list_projects');
+    expect(listed.isError).toBeFalsy();
+    const out = listed.structuredContent as { projects: unknown[]; shared_sessions: { id: string }[] };
+    expect(out.projects).toEqual([]);
+    expect(out.shared_sessions.map((s) => s.id)).toEqual([sessionId([w.old.id])]);
+
+    const texts = [listed.content[0].text];
+    for (const [tool, args] of [
+      ['get_session_summary', { ref: out.shared_sessions[0].id }],
+      ['get_session_summary', { ref: `https://squiggly.example/analyses/${w.oldA.id}` }],
+      ['get_analysis_detail', { analysis: w.oldA.id, section: 'qc' }],
+      ['get_analysis_detail', { analysis: w.oldA.id, section: 'zscores' }],
+      ['compare_sessions', { a: w.oldA.id, b: w.old.id }],
+    ] as const) {
+      const res = await call(tool, args);
+      expect(res.isError, tool).toBeFalsy();
+      texts.push(res.content[0].text);
+    }
+    expect(texts.join('\n')).not.toMatch(/Anna|anna\.smith|example\.test\/|colleague@/);
+
+    // the rest of the project is still closed
+    for (const [tool, args] of [
+      ['get_session_summary', { ref: w.eoA.id }],
+      ['get_analysis_detail', { analysis: w.ecA.id, section: 'qc' }],
+      ['list_sessions', { project: PROJECT_ID }],
+      ['get_metric_trend', { project: PROJECT_ID, metrics: ['faa'] }],
     ] as const) {
       const res = await call(tool, args);
       expect(res.isError, tool).toBe(true);

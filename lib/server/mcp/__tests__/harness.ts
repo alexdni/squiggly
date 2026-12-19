@@ -72,7 +72,7 @@ interface RpcResult {
 /** A JSON-RPC client over the handler; `ctx` null simulates a request without authInfo. */
 export function mcpHarness(
   tables: Record<string, object[]>,
-  ctx: { userId: string; clientId: string } | null = { userId: OWNER, clientId: CLIENT },
+  ctx: { userId: string; clientId: string; shared?: McpCtx['shared'] } | null = { userId: OWNER, clientId: CLIENT },
   db: DatabaseClient = fakeDb(tables).db,
 ) {
   const getCtx = (_extra: ServerContext): McpCtx | null => (ctx ? { ...ctx, db } : null);

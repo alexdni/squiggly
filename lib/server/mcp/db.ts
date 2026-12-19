@@ -1,6 +1,7 @@
 import 'server-only';
 // Database client bound to a caller-supplied OAuth access token instead of cookies. Every query runs
-// as that user under RLS (anon key, never the service role), so MCP requests see only their own data.
+// as that user under RLS (anon key, never the service role), so it reaches only the caller's own data.
+// Sessions and projects shared with them are read separately: see `SharedAccess` in ./data.
 
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';

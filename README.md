@@ -341,7 +341,8 @@ https://squiggly.alexni.ai/api/mcp
 **ChatGPT:** Settings → Connectors → enable developer mode → Create → paste the URL (OAuth).
 
 You sign in to Squiggly, then approve the connection on the consent screen. Access is read-only and
-limited to the projects you can already open. The assistant sees EEG measurements only (QC, band
+limited to the projects you can already open, plus the sessions and projects other people shared
+with your account's email address. The assistant sees EEG measurements only (QC, band
 power, connectivity, coherence, microstates, asymmetry, complexity, events, comparisons, and z-scores
 against the reference cohort); client details, project names and file names are never shared, and the
 age stored for a recording is used for z-scores without being sent. Projects appear as "Project 1a2b3c4d".

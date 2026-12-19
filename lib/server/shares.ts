@@ -88,6 +88,28 @@ async function shareFor(service: DatabaseClient, scope: ShareScope, targetId: st
   return (data as ShareRow | null) ?? null;
 }
 
+/** Whether this recording, or this whole project, is shared with the user. `targetId` is an id read from the database. */
+export async function isSharedWith(user: SessionUser, scope: ShareScope, targetId: string, service?: DatabaseClient): Promise<boolean> {
+  const email = recipientAddress(user);
+  if (!email || !sharingEnabled() || !targetId) return false;
+  return Boolean(await shareFor(service ?? getServiceDatabaseClient(), scope, targetId, email));
+}
+
+/** Ids of the recordings shared one by one with the user, or of the projects shared with them, newest share first. */
+export async function sharedTargetIds(user: SessionUser, scope: ShareScope, service?: DatabaseClient, limit = 1000): Promise<string[]> {
+  const email = recipientAddress(user);
+  if (!email || !sharingEnabled()) return [];
+  const { table, column } = SCOPES[scope];
+  const { data } = await (service ?? getServiceDatabaseClient())
+    .from<ShareRow>(table)
+    .select(`${column}, created_at`)
+    .eq('recipient_email', email)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+    .execute();
+  return ((data as ShareRow[] | null) ?? []).map((s) => s[column]).filter((id): id is string => typeof id === 'string' && id.length > 0);
+}
+
 /**
  * Read access to a recording: through the project (owner or member), or through a share addressed
  * to the user. Null when the user may not see it, or it does not exist.

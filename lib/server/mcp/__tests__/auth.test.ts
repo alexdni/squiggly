@@ -8,6 +8,8 @@ vi.mock('@supabase/supabase-js', () => ({
 vi.mock('@/lib/server/mcp/db', () => ({
   createUserDb: vi.fn(() => ({ db: { marker: 'db' }, supabase: {} })),
 }));
+const serviceDb = vi.fn((): unknown => ({ marker: 'service' }));
+vi.mock('@/lib/server/serviceDb', () => ({ getServiceDatabaseClient: () => serviceDb() }));
 
 vi.hoisted(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://proj.supabase.co';
@@ -67,7 +69,7 @@ describe('verifyMcpToken', () => {
     getClaims.mockResolvedValue({ data: { claims: oauthClaims }, error: null });
     const info = await verifyMcpToken(req, 'tok');
     expect(info).toBeDefined();
-    expect(info!.extra).toEqual({ userId: 'user-1' });
+    expect(info!.extra).toEqual({ userId: 'user-1', email: '', emailVerified: false });
     expect(info!.clientId).toBe('client-abc');
     expect(info!.token).toBe('tok');
     expect(info!.scopes).toEqual(['squiggly:read']);
@@ -132,6 +134,32 @@ describe('getMcpUser', () => {
     const user = getMcpUser(info);
     expect(user.userId).toBe('user-1');
     expect(user.db).toEqual({ marker: 'db' });
+  });
+
+  const userFor = async (account: object) => {
+    getUser.mockResolvedValue({ data: { user: { id: 'user-1', ...account } }, error: null });
+    getClaims.mockResolvedValue({ data: { claims: { ...oauthClaims, email: 'claimed@example.test' } }, error: null });
+    return getMcpUser((await verifyMcpToken(req, 'tok'))!);
+  };
+
+  it('is a share recipient only with an address Auth reports as confirmed', async () => {
+    const confirmed = await userFor({ email: 'a@example.test', email_confirmed_at: '2026-11-01T00:00:00Z' });
+    expect(confirmed.shared).toEqual({ user: { id: 'user-1', email: 'a@example.test', emailVerified: true }, service: { marker: 'service' } });
+    expect((await userFor({ email: 'a@example.test', email_confirmed_at: null })).shared).toBeUndefined();
+    // an address in the token's claims counts for nothing
+    expect((await userFor({})).shared).toBeUndefined();
+  });
+
+  it('has no shared access when the service role is not configured, and still serves the caller\'s own data', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    serviceDb.mockImplementationOnce(() => {
+      throw new Error('SUPABASE_SERVICE_ROLE_KEY is required');
+    });
+    const user = await userFor({ email: 'a@example.test', email_confirmed_at: '2026-11-01T00:00:00Z' });
+    expect(user.shared).toBeUndefined();
+    expect(user.db).toEqual({ marker: 'db' });
+    expect(err).toHaveBeenCalledTimes(1);
+    err.mockRestore();
   });
 });
 

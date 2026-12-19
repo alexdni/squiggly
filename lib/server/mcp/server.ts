@@ -1,13 +1,14 @@
 import 'server-only';
 // The Squiggly MCP surface: six read-only tools, two prompts and the guidance resource. Every tool
-// runs with the caller's token-bound db (RLS + RBAC), returns allowlisted output only, and logs one
-// line per call with parsed ids, never raw refs (pasted URLs can carry names) or results.
+// runs with the caller's token-bound db (RLS + RBAC), and reads what was shared with the caller
+// through lib/server/mcp/data.ts, which checks the share first. Tools return allowlisted output only
+// and log one line per call with parsed ids, never raw refs (pasted URLs can carry names) or results.
 
 import { z } from 'zod';
 import type { CallToolResult, McpServer, ServerContext } from '@modelcontextprotocol/server';
 import type { DatabaseClient } from '@/lib/db/types';
 import { compareSessions } from './compare';
-import { listProjects, listSessions, loadAnalysis, loadProjectSummaries, loadSession, loadSubjectAge, type LoadedSession } from './data';
+import { listProjects, listSessions, listSharedSessions, loadAnalysis, loadProjectSummaries, loadSession, loadSubjectAge, type LoadedSession, type SharedAccess } from './data';
 import { getActiveNormModel } from '@/lib/server/norms/store';
 import { ZSCORE_MEASURE_NAMES, buildZScores } from './zscores';
 import { DETAIL_SECTIONS, buildDetail, type SpectrogramLoader } from './detail';
@@ -51,6 +52,8 @@ export interface McpCtx {
   userId: string;
   db: DatabaseClient;
   clientId: string;
+  /** set when the caller can be a share recipient: sessions and projects shared with them are readable */
+  shared?: SharedAccess;
 }
 
 /** Resolves the per-call ctx from the request; null when the request carries no auth info. */
@@ -153,13 +156,19 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
       title: 'List projects',
       description:
         'List the Squiggly projects you can read, newest upload first, with your role, recording count and upload date range. ' +
-        'Projects are shown as "Project <first 8 characters of the id>"; names and client details are never shared. ' +
+        'A project someone shared with you has the role "shared" and is view only. ' +
+        '`shared_sessions` lists the sessions shared with you one at a time, newest first (up to 100): pass their ids to get_session_summary, get_analysis_detail and compare_sessions. They belong to no project you can list, so list_sessions and get_metric_trend do not cover them. ' +
+        'Projects are shown as "Project <first 8 characters of the id>"; names, client details and who shared something are never disclosed. ' +
         'Takes no arguments; the other tools accept pasted Squiggly links or the ids returned here.',
       inputSchema: z.object({}),
       annotations: readOnly,
     },
     async (_args, extra) =>
-      run('list_projects', extra, [], async (c) => ({ projects: await listProjects(c.db, c.userId) })),
+      run('list_projects', extra, [], async (c) => {
+        const projects = await listProjects(c.db, c.userId, c.shared);
+        const { sessions, truncated } = await listSharedSessions(c.shared, projects.map((p) => p.id));
+        return { projects, shared_sessions: sessions, ...(truncated ? { shared_sessions_truncated: true } : {}) };
+      }),
   );
 
   server.registerTool(
@@ -177,7 +186,7 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
     async ({ project }, extra) =>
       run('list_sessions', extra, idsOf(project), async (c) => {
         const id = projectId(project);
-        const { sessions, truncated } = await listSessions(c.db, c.userId, id);
+        const { sessions, truncated } = await listSessions(c.db, c.userId, id, c.shared);
         return { project: { id, label: 'Project ' + id.slice(0, 8) }, sessions, truncated };
       }),
   );
@@ -195,7 +204,7 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
     },
     async ({ ref }, extra) =>
       run('get_session_summary', extra, idsOf(ref), async (c) => {
-        const { session, parts, recordings } = await loadSession(c.db, c.userId, ref);
+        const { session, parts, recordings } = await loadSession(c.db, c.userId, ref, c.shared);
         return buildSessionSummary(session, parts, recordings);
       }),
   );
@@ -235,11 +244,11 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
     },
     async ({ analysis, section, ...filter }, extra) =>
       run('get_analysis_detail', extra, idsOf(analysis), async (c) => {
-        const input = await loadAnalysis(c.db, c.userId, analysis);
+        const input = await loadAnalysis(c.db, c.userId, analysis, c.shared);
         if (section === 'zscores') {
           // readiness and legacy-format errors read the same as in every other section
           buildDetail(input, 'qc', {});
-          return buildZScores(input, await getActiveNormModel(), await loadSubjectAge(c.db, input.recording.id), filter);
+          return buildZScores(input, await getActiveNormModel(), await loadSubjectAge(c.db, c.userId, input.recording.id, c.shared), filter);
         }
         const spectrogram = section === 'spectrogram' ? await loadSpectrogram(input, filter.channel, filter.condition) : undefined;
         return buildDetail(input, section, filter, spectrogram);
@@ -266,8 +275,8 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
     async ({ a, b }, extra) =>
       run('compare_sessions', extra, idsOf(a, b), async (c) => {
         const [refA, refB] = compareRefs(a, b);
-        const sa = await loadSession(c.db, c.userId, refA);
-        const sb = await loadSession(c.db, c.userId, refB);
+        const sa = await loadSession(c.db, c.userId, refA, c.shared);
+        const sb = await loadSession(c.db, c.userId, refB, c.shared);
         const comparison = compareSessions(
           buildSessionSummary(sa.session, sa.parts, sa.recordings),
           buildSessionSummary(sb.session, sb.parts, sb.recordings),
@@ -295,7 +304,7 @@ export function registerSquigglyTools(server: McpServer, getCtx: GetMcpCtx): voi
     async ({ project, metrics, last_n }, extra) =>
       run('get_metric_trend', extra, idsOf(project), async (c) => {
         const id = projectId(project);
-        const summaries = await loadProjectSummaries(c.db, c.userId, id, last_n);
+        const summaries = await loadProjectSummaries(c.db, c.userId, id, last_n, c.shared);
         return { project: { id, label: 'Project ' + id.slice(0, 8) }, trends: buildTrend(summaries, metrics, last_n) };
       }),
   );
