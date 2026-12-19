@@ -73,3 +73,6 @@ pip-delete-this-directory.txt
 **/biofeedback-core/
 .superpowers/
 /.norms/
+
+# turborepo
+.turbo

@@ -13,5 +13,23 @@
     "app/api/projects/[id]/theraq-analysis/route.ts": {
       "maxDuration": 300
     }
+  },
+  "ci": {
+    "bootstrapping": {
+      "installCommand": "sh scripts/vercel-install.sh",
+      "installEnv": {}
+    },
+    "tasks": [
+      {
+        "name": "build",
+        "env": {
+          "NEXT_PUBLIC_AUTH_MODE": {
+            "constant": {
+              "value": "local"
+            }
+          }
+        }
+      }
+    ]
   }
 }

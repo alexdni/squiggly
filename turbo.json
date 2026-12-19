@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "lint": {
+      "tags": [
+        "ci"
+      ]
+    },
+    "type-check": {
+      "tags": [
+        "ci"
+      ]
+    },
+    "test": {
+      "tags": [
+        "ci"
+      ]
+    },
+    "build": {
+      "tags": [
+        "ci"
+      ],
+      "dependsOn": [
+        "type-check"
+      ],
+      "env": [
+        "NEXT_PUBLIC_AUTH_MODE"
+      ],
+      "cache": false
+    }
+  }
+}
