@@ -66,6 +66,7 @@ const SLOW_BANDS = ['theta', 'delta'] as const;
 const CONDITION_LABEL: Record<Condition, string> = { eo: 'eyes open', ec: 'eyes closed' };
 
 const round = (v: number, d = 2) => Number(v.toFixed(d));
+const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const median = (v: number[]) => {
   const s = [...v].sort((a, b) => a - b);
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
@@ -103,8 +104,8 @@ export function evaluatePatterns(input: PatternInput): PatternEvaluation {
     clusters: [],
     notices: [],
     state: {
-      ec_awake_fraction: results.vigilance?.ec?.awake_fraction ?? null,
-      ec_drowsy_onset_s: results.vigilance?.ec?.drowsy_onset_s ?? null,
+      ec_awake_fraction: finite(results.vigilance?.ec?.awake_fraction),
+      ec_drowsy_onset_s: finite(results.vigilance?.ec?.drowsy_onset_s),
       ec_awake_only: awakeOnly,
     },
     suspect_channels: [],
@@ -216,7 +217,16 @@ export function evaluatePatterns(input: PatternInput): PatternEvaluation {
   }
 
   // ---- vigilance ----
-  const vig = results.vigilance?.ec;
+  // Stored results are data: the staging is read through number and boolean checks only
+  const storedVig = results.vigilance?.ec;
+  const vig = storedVig
+    ? {
+        has_alpha: storedVig.has_alpha === true,
+        awake_fraction: finite(storedVig.awake_fraction),
+        drowsy_onset_s: finite(storedVig.drowsy_onset_s),
+        transitions: finite(storedVig.transitions) ?? 0,
+      }
+    : undefined;
   /** For rules that drowsiness would also satisfy. */
   const vigilanceGate = (c: Condition): GateResult => {
     if (c !== 'ec') return 'n/a';
@@ -329,9 +339,23 @@ export function evaluatePatterns(input: PatternInput): PatternEvaluation {
   if (results.events) {
     const E = CFG.lateralizedSlowing.events;
     const decision = (id: string) => input.reviews?.[id];
-    const lateral = results.events.filter(
-      (e) => e.category === 'slowing' && !e.dismissed && decision(e.id) !== 'dismissed' && (e.evidence?.side === 'left' || e.evidence?.side === 'right')
-    );
+    // Stored results are data: only bursts with finite times, a plain id and standard electrodes are read
+    const standard = new Set<string>(CHANNELS_10_20);
+    const lateral = results.events
+      .filter(
+        (e) =>
+          e.category === 'slowing' &&
+          !e.dismissed &&
+          typeof e.id === 'string' &&
+          /^[A-Za-z0-9_-]{1,64}$/.test(e.id) &&
+          Number.isFinite(e.startSec) &&
+          Number.isFinite(e.endSec) &&
+          Array.isArray(e.channels) &&
+          typeof e.pattern === 'string' &&
+          decision(e.id) !== 'dismissed' &&
+          (e.evidence?.side === 'left' || e.evidence?.side === 'right')
+      )
+      .map((e) => ({ ...e, channels: e.channels.filter((ch) => standard.has(ch)) }));
     const left = lateral.filter((e) => e.evidence.side === 'left');
     const side: 'left' | 'right' = left.length * 2 >= lateral.length ? 'left' : 'right';
     const own = lateral.filter((e) => e.evidence.side === side);

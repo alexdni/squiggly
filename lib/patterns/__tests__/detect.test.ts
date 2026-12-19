@@ -43,8 +43,10 @@ function quiet(): Features {
   return out;
 }
 
+const eventId = (startSec: number) => `ev-${Math.round(startSec * 100)}`;
+
 const slowEvent = (startSec: number, side: string, channels: string[], pattern = 'intermittent-theta'): DetectedEventResult => ({
-  id: `ev-${startSec}`,
+  id: eventId(startSec),
   category: 'slowing',
   pattern,
   startSec,
@@ -267,10 +269,10 @@ describe('benchmark recording', () => {
     expect(p.note).toMatch(/not yet reviewed/);
     // confirmed by the analyst, or dismissed
     const confirmed = recording();
-    confirmed.reviews = Object.fromEntries([349.67, 913.83, 945.42, 1094.24].map((t) => [`ev-${t}`, 'confirmed']));
+    confirmed.reviews = Object.fromEntries([349.67, 913.83, 945.42, 1094.24].map((t) => [eventId(t), 'confirmed']));
     expect(detectPatterns(confirmed).fired.find((x) => x.id === 'lateralized_slowing')).toMatchObject({ review: 'confirmed', confidence: 'high' });
     const dismissed = recording();
-    dismissed.reviews = { 'ev-349.67': 'dismissed', 'ev-913.83': 'dismissed' };
+    dismissed.reviews = { [eventId(349.67)]: 'dismissed', [eventId(913.83)]: 'dismissed' };
     expect(detectPatterns(dismissed).fired.map((x) => x.id)).not.toContain('lateralized_slowing');
   });
 
