@@ -24,5 +24,5 @@
 - [x] 4.4 Benchmark recording as a table-driven test of the rule layer
 
 ## 5. Rollout
-- [ ] 5.1 Model `v4` loaded and activated in production
+- [x] 5.1 Model `v4` loaded and activated in production (2026-12-19; `v3` kept inactive for rollback)
 - [ ] 5.2 Benchmark recording re-analysed in the app and its patterns checked against the neurologist's read
