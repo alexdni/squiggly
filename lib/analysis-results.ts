@@ -483,6 +483,40 @@ export interface MicrostateFit {
 /** Microstates of one condition, or why there are none. */
 export type MicrostateSummary = (MicrostateFit & { /** id of the template set fitted */ templates: string }) | { unavailable: string };
 
+/**
+ * Vigilance staging of one condition from the posterior alpha rhythm, one state per kept epoch
+ * (lib/server/eeg/features/vigilance.ts).
+ */
+export interface VigilanceSummary {
+  window_sec: number;
+  /** kept epochs staged */
+  windows: number;
+  /** false when the condition never shows a posterior alpha rhythm to follow: the fields below are then null or 0 */
+  has_alpha: boolean;
+  /** share of the kept epochs with posterior alpha present */
+  awake_fraction: number | null;
+  /** seconds from the start of the condition to the first 20 s without alpha; null when there is none */
+  drowsy_onset_s: number | null;
+  /** changes between alpha and no alpha */
+  transitions: number;
+  /** one letter per kept epoch: A alpha, L alpha dropped, S theta/delta dominant */
+  states: string;
+  /** start of each kept epoch, seconds from the start of the recording */
+  t: number[];
+  /** posterior alpha (8-13 Hz) and slow (1.5-8 Hz) power per epoch, µV²/Hz */
+  alpha: number[];
+  slow: number[];
+}
+
+/** The spectral features of one condition over its awake epochs only. */
+export interface AwakeFeatures {
+  seconds: number;
+  epochs: number;
+  band_power: BandPower;
+  psd: PsdData;
+  alpha_peak: AlphaPeak;
+}
+
 export interface AnalysisResults {
   qc_report: QcReportSummary;
   /** absent on analyses run before the reference was recorded: those are average-referenced */
@@ -526,6 +560,13 @@ export interface AnalysisResults {
   paroxysmal_slowing?: SlowingSummary;
   /** EEG microstates per condition; absent on analyses run before they were added */
   microstates?: Partial<Record<Condition, MicrostateSummary>>;
+  /** Vigilance staging of the eyes-closed condition; absent on analyses run before it was added */
+  vigilance?: Partial<Record<Condition, VigilanceSummary>>;
+  /**
+   * Spectral features over the awake epochs only, for a condition that was partly drowsy and has
+   * at least a minute awake; absent otherwise
+   */
+  awake?: Partial<Record<Condition, AwakeFeatures>>;
   /** Legacy PNG URLs from the Python worker. New analyses leave this empty. */
   visuals?: Record<string, string>;
   processing_metadata: ProcessingMetadata;

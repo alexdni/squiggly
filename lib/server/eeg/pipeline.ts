@@ -19,6 +19,7 @@ import {
 } from '@divergentneuro/biofeedback-core';
 import type {
   AnalysisResults,
+  AwakeFeatures,
   Condition,
   DetectedEventResult,
   EventCategory,
@@ -30,6 +31,7 @@ import type {
   RejectionTimeline,
   SpectrogramData,
   TimeSpan,
+  VigilanceSummary,
 } from '@/lib/analysis-results';
 import {
   ANALYSIS_MAX_HZ,
@@ -56,6 +58,9 @@ import { detectSlowing, SLOWING_ARTIFACT_PATTERNS, SLOWING_DETECTOR, slowingEven
 import type { WaveformInput } from './features/waveform';
 import { detectVariants, VARIANT_DETECTORS, variantEventResults } from './features/variants';
 import { computePsd, computeSpectrograms, extractFeatures, type EpochSet } from './features';
+import { computeAlphaPeak } from './features/alphaPeak';
+import { computeBandPower } from './features/bandPower';
+import { awakeEpochs, computeVigilance } from './features/vigilance';
 import { computeCoherence } from './features/coherence';
 import { fitMicrostates, microstateSignal, MICROSTATE_MIN_SECONDS } from './features/microstates';
 import { MICROSTATE_TEMPLATES, MICROSTATE_TEMPLATE_ID } from '@/lib/microstate-templates';
@@ -161,6 +166,9 @@ export const BELOW_LOW_PASS_CHANNEL_QC = { hfNoiseZ: Infinity } as const;
  * validated on TUAR. Dismissals still apply: dismissing a cleaning stage's rejection restores
  * the epochs only it excluded.
  */
+/** Awake eyes-closed time needed before features are also computed over the awake epochs alone. */
+export const AWAKE_MIN_SECONDS = 60;
+
 export const EVENT_DETECTION = { enabled: true, exclude: false } as const;
 
 /**
@@ -424,6 +432,8 @@ function rejectionReason(
 
 interface SegmentEpochs {
   set: EpochSet | null;
+  /** start of each kept epoch, seconds from the start of the recording */
+  starts: number[];
   total: number;
   kept: number;
   rejected: RejectedEpoch[];
@@ -446,6 +456,7 @@ export function buildEpochs(
   const first = Math.max(0, Math.round(segment.start * sampleRate));
   const last = Math.min(nSamples, Math.round(segment.end * sampleRate));
   const epochs: Float64Array[][] = [];
+  const starts: number[] = [];
   const rejected: RejectedEpoch[] = [];
   let total = 0;
   for (let s = first; s + len <= last; s += len) {
@@ -461,6 +472,7 @@ export function buildEpochs(
     if (ok && manual.some((m) => m.start * sampleRate < e && m.end * sampleRate > s)) ok = false;
     if (ok) {
       epochs.push(data.map((d) => d.subarray(s, e)));
+      starts.push(s / sampleRate);
     } else {
       rejected.push({
         start: s / sampleRate,
@@ -472,6 +484,7 @@ export function buildEpochs(
   }
   return {
     set: epochs.length ? { sfreq: sampleRate, channels: labels, epochs } : null,
+    starts,
     total,
     kept: epochs.length,
     rejected,
@@ -671,6 +684,23 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
   progress('features');
   const features = extractFeatures(eo, ec);
   const psd = { eo: eo ? computePsd(eo) : null, ec: ec ? computePsd(ec) : null };
+
+  // Vigilance of the eyes-closed condition, and its spectral features over the awake epochs alone
+  // when part of it was drowsy: every eyes-closed metric moves with drowsiness.
+  const vigilance: Partial<Record<Condition, VigilanceSummary>> = {};
+  const awake: Partial<Record<Condition, AwakeFeatures>> = {};
+  if (ec && segs.ec) {
+    const staged = computeVigilance(ec, segs.ec.starts, input.segments.ec!.start);
+    if (staged) {
+      vigilance.ec = staged;
+      const keepIdx = awakeEpochs(staged);
+      const seconds = keepIdx.length * staged.window_sec;
+      if (staged.has_alpha && keepIdx.length < ec.epochs.length && seconds >= AWAKE_MIN_SECONDS) {
+        const set: EpochSet = { ...ec, epochs: keepIdx.map((i) => ec.epochs[i]) };
+        awake.ec = { seconds, epochs: keepIdx.length, band_power: computeBandPower(set), psd: computePsd(set), alpha_peak: computeAlphaPeak(set) };
+      }
+    }
+  }
   const interpolated = report.channels.filter((c) => c.interpolated).map((c) => c.label);
   // Coherence has its own reference switch, so `coherence` stays on the average reference
   for (const c of conditions) {
@@ -943,6 +973,8 @@ export function runAnalysis(input: AnalysisJobInput, progress: ProgressFn = () =
     periodic_artifacts: { removed: periodicRemoved, artifacts: periodicArtifacts },
     ...(Object.keys(variants.summary).length ? { variant_screens: variants.summary } : {}),
     microstates,
+    ...(Object.keys(vigilance).length ? { vigilance } : {}),
+    ...(Object.keys(awake).length ? { awake } : {}),
     visuals: {},
     processing_metadata: {
       engine: input.engine,
