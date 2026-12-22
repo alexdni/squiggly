@@ -74,13 +74,13 @@ export default function SloretaSection({ analysisId, sloreta }: { analysisId: st
   const [mode, setMode] = useState<Mode>(timeline ? 'timelapse' : 'average');
   const [condition, setCondition] = useState<Condition>(sloreta.conditions.includes('ec') ? 'ec' : sloreta.conditions[0]);
   const [band, setBand] = useState<BandName>('alpha2');
-  const [view, setView] = useState<View>('slices');
+  const [view, setView] = useState<View>('cloud');
   const [networkIds, setNetworkIds] = useState<string[]>([]);
   const [crosshair, setCrosshair] = useState<[number, number, number]>([0, -20, 20]);
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(DEFAULT_SPEED);
-  const [autoscale, setAutoscale] = useState(false);
+  const [autoscale, setAutoscale] = useState(true);
 
   useEffect(() => {
     let alive = true;

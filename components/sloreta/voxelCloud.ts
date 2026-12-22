@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { BrainScene } from './brainScene';
+import { addElectrodeLabels } from './electrodeLabels';
+import { VISIBILITY_FLOOR } from './sliceRender';
 import { sloretaColormap } from './sloretaColor';
 
 // View B: the voxel grid drawn inside the fsaverage cortex mesh
@@ -9,11 +11,6 @@ import { sloretaColormap } from './sloretaColor';
 // colour with correct depth sorting, and a few thousand instances of a 20-face
 // icosahedron is nothing. Size carries magnitude and colour carries it again —
 // redundant on purpose, because a cloud encoded only by colour reads as noise.
-
-/** Voxels below this fraction of the scale are hidden entirely. Drawing every
- *  voxel fills the volume with a solid block and hides the structure that is
- *  the point of the view. */
-const VISIBILITY_FLOOR = 0.35;
 
 /** Radius of a voxel at full scale, as a fraction of the grid pitch. Below 0.5
  *  neighbouring voxels never touch, so the lattice stays legible as a cloud
@@ -173,6 +170,7 @@ export function createVoxelCloud(scene: BrainScene, coordsMni: number[][]): Voxe
   cortex.needsUpdate = true;
 
   scene.scene.add(mesh);
+  const removeLabels = addElectrodeLabels(scene, toMesh);
 
   const update = ({ values, scale, mask, lowSensitivity }: VoxelCloudUpdate) => {
     const span = scale.max - scale.min;
@@ -204,6 +202,7 @@ export function createVoxelCloud(scene: BrainScene, coordsMni: number[][]): Voxe
   };
 
   const dispose = () => {
+    removeLabels();
     scene.scene.remove(mesh);
     geometry.dispose();
     material.dispose();

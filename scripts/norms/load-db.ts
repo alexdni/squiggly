@@ -34,6 +34,13 @@ const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new Error(`${what}: ${error.message}`);
 };
 
+// In batches: a whole version's rows in one delete run into the database's statement timeout
+for (;;) {
+  const { data, error } = await db.from('reference_cohort_recordings').select('id').eq('model_version', model.version).limit(100);
+  fail('list old rows', error);
+  if (!data?.length) break;
+  fail('remove old rows', (await db.from('reference_cohort_recordings').delete().eq('model_version', model.version).in('id', data.map((r) => r.id))).error);
+}
 fail('remove old version', (await db.from('reference_norm_models').delete().eq('version', model.version)).error);
 fail('insert model', (await db.from('reference_norm_models').insert({ version: model.version, active: false, model, validation })).error);
 for (let i = 0; i < rows.length; i += 50) {

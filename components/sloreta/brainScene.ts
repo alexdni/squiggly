@@ -17,17 +17,17 @@ export type BrainScene = {
   dispose: () => void;
 };
 
-// Camera presets for the anatomical orientations. `up` is the world axis that
+// Camera presets for the anatomical orientations, far enough out to keep the channel labels in frame. `up` is the world axis that
 // points to the top of the screen — needed for the top-down view, where the
 // default +Y up vector would be parallel to the view direction. In this mesh's
 // space: +X is the subject's left hemisphere (seen on screen-right from the
 // front), +Y is superior (up), +Z is anterior (front). So the "Left" view sits
 // on +X and "Right" on -X.
 const VIEW_DIRS: Record<BrainView, { pos: [number, number, number]; up: [number, number, number] }> = {
-  left: { pos: [2.8, 0.3, 0], up: [0, 1, 0] },
-  right: { pos: [-2.8, 0.3, 0], up: [0, 1, 0] },
-  top: { pos: [0, 2.9, 0], up: [0, 0, 1] }, // anterior toward top of screen
-  front: { pos: [0, 0.3, 2.9], up: [0, 1, 0] },
+  left: { pos: [3.5, 0.35, 0], up: [0, 1, 0] },
+  right: { pos: [-3.5, 0.35, 0], up: [0, 1, 0] },
+  top: { pos: [0, 3.7, 0], up: [0, 0, 1] }, // anterior toward top of screen
+  front: { pos: [0, 0.35, 3.6], up: [0, 1, 0] },
 };
 
 export async function createBrainScene(

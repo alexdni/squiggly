@@ -92,6 +92,7 @@ export default function CloudView({ coordsMni, update }: { coordsMni: number[][]
       />
       <span className="text-[11px] text-gray-500">
         Drag to orbit. Voxel size and colour both carry magnitude; weakly-supported deep voxels are drawn smaller.
+        Channel labels: standard 10-20 positions on the template head; those on the far side are hidden.
       </span>
     </div>
   );

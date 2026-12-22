@@ -3,6 +3,7 @@
 - [x] 1.2 `applyCalibration` with tests; `--calibration` in `fit-norms.mjs`
 - [x] 1.3 Model `v6` built; average-reference fits identical to `v5`
 - [x] 1.4 Checked through the app's comparison code with each person left out of their own calibration
+- [x] 1.5 Relative delta taken out of the calibration table and `v6` rebuilt; no other fit changed
 
 ## 2. Rollout
 - [x] 2.1 General note on the update with linked-ears comparisons

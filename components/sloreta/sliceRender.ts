@@ -173,6 +173,46 @@ export function sliceCells(params: {
   };
 }
 
+/** Room around the volume, mm, for channel labels at their scalp positions. */
+const LABEL_MARGIN = { x: 18, front: 32, back: 34, top: 28, bottom: 4 };
+
+export type PanelLayout = {
+  /** panel pixels per cell */
+  fit: number;
+  /** panel pixel where the slice image starts */
+  ox: number;
+  oy: number;
+  /** panel pixel of an MNI point projected onto the plane; not limited to the volume */
+  toPanel: (mni: number[]) => { x: number; y: number };
+};
+
+/** Placement of a slice in a square panel: as large as fits with the label margin around it. */
+export function panelLayout(grid: VoxelGrid, plane: Plane, panel: number): PanelLayout {
+  const [colAxis, c] = plane === 'sagittal' ? ([grid.ys, 1] as const) : ([grid.xs, 0] as const);
+  const [rowAxis, r] = plane === 'axial' ? ([grid.ys, 1] as const) : ([grid.zs, 2] as const);
+  const m = LABEL_MARGIN;
+  const cells = (mm: number) => mm / grid.spacing;
+  const left = cells(plane === 'sagittal' ? m.back : m.x);
+  const right = cells(plane === 'sagittal' ? m.front : m.x);
+  const above = cells(plane === 'axial' ? m.front : m.top);
+  const below = cells(plane === 'axial' ? m.back : m.bottom);
+  const width = colAxis.length + left + right;
+  const height = rowAxis.length + above + below;
+  const fit = Math.min(panel / width, panel / height);
+  const ox = (panel - width * fit) / 2 + left * fit;
+  const oy = (panel - height * fit) / 2 + above * fit;
+  const top = rowAxis[rowAxis.length - 1];
+  return {
+    fit,
+    ox,
+    oy,
+    toPanel: (mni) => ({
+      x: ox + (cells(mni[c] - colAxis[0]) + 0.5) * fit,
+      y: oy + (cells(top - mni[r]) + 0.5) * fit,
+    }),
+  };
+}
+
 /** Where a voxel's MNI coordinate lands in a slice image, in cell units. */
 export function voxelCell(
   grid: VoxelGrid,
@@ -196,49 +236,37 @@ export function voxelCell(
 
 // ── canvas painting ─────────────────────────────────────────────────────────
 
-const EMPTY_RGB = 14; // near-black background for cells outside the volume
-const LOW_SENSITIVITY_ALPHA = 0.35;
-const OUT_OF_MASK_ALPHA = 0.12;
+/** Values below this fraction of the scale are not drawn, here and in the 3D cloud: the anatomy shows instead. */
+export const VISIBILITY_FLOOR = 0.35;
+const LOW_SENSITIVITY_WEIGHT = 0.4;
 
 /**
- * Paint one slice into an ImageData-sized buffer at cell resolution. The caller
- * scales it up with `imageSmoothingEnabled = false` so voxels stay voxels
+ * Opacity of a voxel over the MRI: none below the floor, then rising with the value. Low-sensitivity
+ * voxels are dimmed (there the estimate is largely prior, not data, and core ships the flag so it can
+ * drive treatment like this); voxels outside the selected networks are not drawn.
+ */
+export function overlayAlpha(t: number, inMask: boolean, lowSensitivity: boolean): number {
+  if (!inMask || !(t >= VISIBILITY_FLOOR)) return 0;
+  const alpha = 0.5 + (0.4 * (Math.min(1, t) - VISIBILITY_FLOOR)) / (1 - VISIBILITY_FLOOR);
+  return lowSensitivity ? alpha * LOW_SENSITIVITY_WEIGHT : alpha;
+}
+
+/**
+ * Paint one slice into an ImageData-sized buffer at cell resolution, transparent where nothing is
+ * drawn. The caller scales it up with `imageSmoothingEnabled = false` so voxels stay voxels
  * rather than being interpolated into a smoothness the data does not have.
  */
-export function sliceToImageData(
-  cells: SliceCells,
-  scale: { min: number; max: number }
-): ImageData {
+export function sliceToImageData(cells: SliceCells, scale: { min: number; max: number }): ImageData {
   const { cols, rows, values, lowSensitivity, inMask } = cells;
   const data = new Uint8ClampedArray(cols * rows * 4);
   const span = scale.max - scale.min;
 
   for (let i = 0; i < values.length; i++) {
-    const p = i * 4;
-    const v = values[i];
-
-    if (!Number.isFinite(v)) {
-      data[p] = EMPTY_RGB;
-      data[p + 1] = EMPTY_RGB;
-      data[p + 2] = EMPTY_RGB;
-      data[p + 3] = 255;
-      continue;
-    }
-
-    const t = span > 0 ? (v - scale.min) / span : 0;
+    const t = span > 0 ? (values[i] - scale.min) / span : 0;
+    const alpha = overlayAlpha(t, inMask[i] === 1, lowSensitivity[i] === 1);
+    if (!alpha) continue;
     const [r, g, b] = sloretaColormap(t);
-
-    // Dim low-sensitivity voxels — at those the estimate is largely prior, not
-    // data, and core ships the flag precisely so it can drive treatment like
-    // this. Out-of-mask voxels fade further so the selected network reads.
-    let alpha = 1;
-    if (!inMask[i]) alpha = OUT_OF_MASK_ALPHA;
-    else if (lowSensitivity[i]) alpha = LOW_SENSITIVITY_ALPHA;
-
-    data[p] = r * alpha + EMPTY_RGB * (1 - alpha);
-    data[p + 1] = g * alpha + EMPTY_RGB * (1 - alpha);
-    data[p + 2] = b * alpha + EMPTY_RGB * (1 - alpha);
-    data[p + 3] = 255;
+    data.set([r, g, b, alpha * 255], i * 4);
   }
 
   return new ImageData(data, cols, rows);

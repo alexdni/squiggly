@@ -39,7 +39,8 @@ Things to know:
   on the ear electrodes), and with `--calibration=<file>` the eyes-open expected values are moved
   towards an independent set of norms. The file is a `NormCalibration` (`lib/server/norms/calibration.ts`); it is
   worked out from client recordings, so it is kept outside this public repository, and it holds only
-  for the cohort it was worked out against (the fit checks the size). Fit into a directory holding a
+  for the cohort it was worked out against (the fit checks the size). It has no entry for relative delta,
+  which keeps the cohort's own values. Fit into a directory holding a
   copy of the `v5` model:
   `node .norms/fit-norms.mjs <dir> v6 results-v5-le --reference=linked_ears --manifests=edf19-le --calibration=<file>`.
 - `v5` is `v4` with the cohort on linked ears added (`references.linked_ears` in the model), for

@@ -56,6 +56,18 @@ The analysis page SHALL show sLORETA maps as orthogonal MNI slices and a 3D voxe
 - **WHEN** the user selects EC and Alpha
 - **THEN** the slices and the cloud show that map on one fixed scale, the crosshair starts at the peak voxel, and the legend reports the peak's MNI coordinate
 
+#### Scenario: Opening the section
+- **WHEN** a completed analysis with a time lapse is opened
+- **THEN** the 3D view is shown first, with each frame on its own scale ("Autoscale each frame" checked)
+
+#### Scenario: Slices over anatomy
+- **WHEN** the slices are shown
+- **THEN** the map is drawn over the template head's MRI at the same MNI coordinates, values below 35% of the scale are left out so the anatomy shows, voxels keep their 5 mm size without smoothing, and a caption says the MRI is the template's and not the person's
+
+#### Scenario: Channel labels
+- **WHEN** the 3D view or the slices are shown
+- **THEN** the 19 channels are labelled at their 10-20 positions on the template head, in 3D only on the side facing the camera and on a slice only within 3 cm of it, and a caption says they are template positions
+
 #### Scenario: Analysis without sLORETA
 - **GIVEN** an analysis run before this change or on a recording with fewer than 19 channels
 - **WHEN** the page loads
