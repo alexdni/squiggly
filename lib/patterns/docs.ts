@@ -113,7 +113,7 @@ ${thresholdTable()}
 
 An analysis computed on linked ears is compared with the cohort on linked ears (${linkedEars.n}
 recordings of model ${linkedEars.model}: the datasets with mastoid electrodes, re-referenced to the
-mean of TP9 and TP10, and one recorded against the two ears). That cohort has its own thresholds,
+mean of TP9 and TP10). That cohort has its own thresholds,
 in \`lib/patterns/cohort-calibration.linked-ears.json\`, and the same test applies to it. The fire
 rates on this page are those of the average-reference cohort.
 

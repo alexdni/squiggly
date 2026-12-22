@@ -35,6 +35,13 @@ Things to know:
   `.error.txt` beside the results and is skipped on the next run until that file is removed.
 - A new engine version or new preprocessing defaults need a new model version: analyse again
   into a fresh results directory, fit, load, activate.
+- `v6` is `v5` with the linked-ears cohort refitted: ds004504 is left out of it (slow noise
+  on the ear electrodes), and with `--calibration=<file>` the eyes-open expected values are moved
+  towards an independent set of norms. The file is a `NormCalibration` (`lib/server/norms/calibration.ts`); it is
+  worked out from client recordings, so it is kept outside this public repository, and it holds only
+  for the cohort it was worked out against (the fit checks the size). Fit into a directory holding a
+  copy of the `v5` model:
+  `node .norms/fit-norms.mjs <dir> v6 results-v5-le --reference=linked_ears --manifests=edf19-le --calibration=<file>`.
 - `v5` is `v4` with the cohort on linked ears added (`references.linked_ears` in the model), for
   analyses computed on that reference. Steps, after the average model is in `$D/model`:
   `python scripts/norms/convert19.py <dataset> 12 --le` for `ds005385`, `ds004148` and `ds004504`

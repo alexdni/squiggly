@@ -16,7 +16,12 @@
 // run-cohort.mjs ... linked_ears) is fitted the same way and added to the model already in
 // <dataDir>/model as `references.linked_ears`, under the new version: the average-reference fits
 // are kept as they are. A recording whose mastoid signal is far larger than the scalp channels is
-// left out, since the reference is in every channel.
+// left out, since the reference is in every channel, and so is a whole dataset listed in
+// LINKED_EARS_LEFT_OUT.
+//
+// --calibration=<file> (a NormCalibration, see lib/server/norms/calibration.ts) moves the expected
+// values of one condition towards an outside set of norms, on top of the fits. Without it the
+// model is the open cohort alone.
 //
 // The pattern layer is then calibrated on the same recordings (lib/patterns/calibrate.ts): the
 // model carries its thresholds and the share of the cohort each pattern fires in.
@@ -28,6 +33,7 @@ import type { AnalysisResults, Condition, MicrostateFit } from '@/lib/analysis-r
 import { MICROSTATE_TEMPLATE_ID } from '@/lib/microstate-templates';
 import { MICROSTATE_MIN_SECONDS } from '@/lib/server/eeg/features/microstates';
 import { awakeNormFeatures, normFeatures, NORM_CHANNELS } from '@/lib/server/norms/features';
+import { applyCalibration, type NormCalibration } from '@/lib/server/norms/calibration';
 import { AGE_CENTER, AGE_SCALE, compare, expectedAt, forward, type FeatureFit, type NormDataset, type NormModel } from '@/lib/server/norms/model';
 import { calibratePatterns, type CohortCase } from '@/lib/patterns/calibrate';
 import { PATTERN_CONFIG } from '@/lib/patterns/config';
@@ -38,14 +44,20 @@ const [dataDir, version = 'v1', resultsDir = 'results'] = process.argv.slice(2).
 const flag = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 const reference = flag('reference') === 'linked_ears' ? 'linked_ears' : 'average';
 const manifestsDir = flag('manifests') ?? 'edf19';
+const calibrationPath = flag('calibration');
+const calibration = calibrationPath ? (JSON.parse(readFileSync(calibrationPath, 'utf8')) as NormCalibration) : null;
+if (calibration && calibration.reference !== reference) throw new Error(`the calibration is for ${calibration.reference}, not ${reference}`);
 /** A mastoid this many times the median scalp channel (1-40 Hz), or the two differing by as much, is a bad reference. */
 const MASTOID_MAX = 2.5;
 const LINKED_EARS_NOTE =
-  'cohort recordings with mastoid electrodes were re-referenced to the mean of TP9 and TP10 (linked mastoids, which stand in for linked ears), and one dataset was recorded against the two ears. The dataset without a mastoid or ear electrode is not part of it.';
+  'cohort recordings with mastoid electrodes were re-referenced to the mean of TP9 and TP10 (linked mastoids, which stand in for linked ears). Datasets without mastoid electrodes are not part of it.';
+/** Its ear channels carry slow noise that linking spreads to every channel: about 25 times the
+ *  delta power of the other datasets, where on the average reference it matches them. Total power
+ *  and so every relative measure goes with it. */
+const LINKED_EARS_LEFT_OUT: Record<string, string> = { ds004504: 'slow noise on the ear electrodes' };
 const LINKED_EARS_FILES: Record<string, string> = {
   ds004148: ' For the linked-ears cohort: re-referenced to the mean of TP9 and TP10.',
   ds005385: ' For the linked-ears cohort: re-referenced to the mean of TP9 and TP10.',
-  ds004504: ' For the linked-ears cohort: used on the reference it was recorded on (A1 and A2).',
 };
 const MIN_EPOCHS = 30; // 60 s of clean 2 s epochs
 const AGE_MIN = 18;
@@ -144,6 +156,7 @@ for (const ds of Object.keys(DATASETS)) {
         : diagnosed ? `screening interview: ${row.note.trim()}`
         : !firstSession ? 'repeat session'
         : row.mastoid && Math.max(row.mastoid.tp9, row.mastoid.tp10, row.mastoid.difference) > MASTOID_MAX ? 'noisy mastoid electrode'
+        : reference === 'linked_ears' && LINKED_EARS_LEFT_OUT[ds] ? LINKED_EARS_LEFT_OUT[ds]
         : epochs < MIN_EPOCHS ? `only ${epochs} clean epochs`
         : row.age < AGE_MIN || row.age > AGE_MAX + 5 ? 'age outside the modelled range'
         : null;
@@ -365,6 +378,21 @@ model.datasets = siteIds
   })
   .filter((d) => (d.n.eo ?? 0) + (d.n.ec ?? 0) > 0);
 
+// ---- calibration to outside norms ----
+// After the validation above, which describes the cohort against its own fits.
+if (calibration) {
+  const c = model.conditions[calibration.condition];
+  if (!c || c.n !== calibration.base_n) throw new Error(`the calibration was worked out against ${calibration.base_n} ${calibration.condition} recordings, this cohort has ${c?.n ?? 0}`);
+  const ages = recordings.filter((r) => r.in_norm).map((r) => r.age);
+  c.features = applyCalibration(c.features, calibration, Math.max(AGE_MIN, Math.min(...ages)), Math.min(AGE_MAX, Math.max(...ages)));
+  const { shifts: _shifts, ...about } = calibration;
+  validation.calibration = about;
+}
+/** Shown with every comparison on this cohort. General on purpose; the details are in `validation`. */
+const calibrationNote = calibration
+  ? ` Updated in ${version}: the expected values were refined, in part against an independent set of norms, which improves accuracy in certain frequency bands and channels.`
+  : '';
+
 // ---- pattern calibration ----
 // One case per person and session: an upload has both conditions in one analysis, so the two
 // conditions of a cohort session are put together the same way.
@@ -433,7 +461,7 @@ if (reference === 'average') {
   base.references = {
     ...base.references,
     [reference]: {
-      note: LINKED_EARS_NOTE,
+      note: LINKED_EARS_NOTE + calibrationNote,
       age_min: Math.max(AGE_MIN, Math.floor(at(0.01))),
       age_max: Math.min(AGE_MAX, Math.ceil(at(0.99))),
       datasets: model.datasets.map((d) => ({ ...d, files: (d.files ?? '') + (LINKED_EARS_FILES[d.id] ?? '') })),
